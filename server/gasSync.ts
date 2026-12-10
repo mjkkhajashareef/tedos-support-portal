@@ -31,21 +31,44 @@ function sanitizeGasUrl(raw: string | undefined, fallback: string): string {
 export const GAS_WEB_APP_URL = sanitizeGasUrl(process.env.VITE_GAS_WEB_APP_URL, DEFAULT_GAS_WEB_APP_URL);
 export const GAS_BILLING_URL = sanitizeGasUrl(process.env.VITE_GAS_BILLING_URL, DEFAULT_GAS_BILLING_URL);
 
-const FORBIDDEN_FORMULA_COLUMNS_BY_TAB: Record<string, readonly string[]> = {
+export const FORBIDDEN_FORMULA_COLUMNS_BY_TAB: Record<string, readonly string[]> = {
   "Plan Based Client's": ["N", "Q", "R", "T", "V"],
   "Per Student Client's": ["M", "N", "P", "R", "T"],
+  "Hold Client's": ["N", "Q", "R", "T", "V"],
+  "Trial": ["M", "N", "P", "R", "T"],
+  "Trial Clients": ["M", "N", "P", "R", "T"],
+  "Removed Clients": [],
+  "Follow-up Tracker": [],
+  "KPI Dashboard": [],
+  "Add-on & Web Services": [],
+  "Support Clients": ["T", "V", "W"],
+};
+
+export const FORBIDDEN_FORMULA_COL_NUMBERS_BY_TAB: Record<string, readonly number[]> = {
+  "Plan Based Client's": [14, 17, 18, 20, 22],
+  "Per Student Client's": [13, 14, 16, 18, 20],
+  "Hold Client's": [14, 17, 18, 20, 22],
+  "Trial": [13, 14, 16, 18, 20],
+  "Trial Clients": [13, 14, 16, 18, 20],
+  "Removed Clients": [],
+  "Follow-up Tracker": [],
+  "KPI Dashboard": [],
+  "Add-on & Web Services": [],
+  "Support Clients": [20, 22, 23],
 };
 
 export function stripFormulaColumns(payload: Record<string, any>, sheetTab?: string): Record<string, any> {
   if (!payload || typeof payload !== "object") return {};
   const tab = sheetTab || payload.targetSheet || payload.sheetName || payload.tab || "";
   const forbiddenLetters = FORBIDDEN_FORMULA_COLUMNS_BY_TAB[tab] || ["M", "N", "P", "Q", "R", "T", "V"];
+  const forbiddenNums = FORBIDDEN_FORMULA_COL_NUMBERS_BY_TAB[tab] || [13, 14, 16, 17, 18, 20, 22];
   const forbiddenKeys = new Set([
     ...forbiddenLetters,
     ...forbiddenLetters.map(l => `col${l}`),
     ...forbiddenLetters.map(l => `column${l}`),
     ...forbiddenLetters.map(l => `Column ${l}`),
     ...forbiddenLetters.map(l => `Column_${l}`),
+    ...forbiddenNums.map(n => `col${n}`),
     "calculatedTotal",
     "formulaBalance",
     "arrayTotal",
@@ -58,7 +81,9 @@ export function stripFormulaColumns(payload: Record<string, any>, sheetTab?: str
     sanitized[k] = v;
   }
   sanitized.formulaSafe = true;
+  sanitized.masterScriptVersion = "V16.5";
   sanitized.skipFormulaColumns = forbiddenLetters;
+  sanitized.skipFormulaColumnIndices = forbiddenNums;
   return sanitized;
 }
 

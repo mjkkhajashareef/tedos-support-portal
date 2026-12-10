@@ -3,571 +3,394 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
+import { CheckCircle2, Code2, Download, Plus, Rocket } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { OverServiceEntry, UserRole } from '../../types';
-import { MaterialCard } from '../common/MaterialCard';
+import type { OverServiceWorkflowStage } from '../../types/operations';
 import { getLocalDateString } from '../../utils/helpers';
+import { buildWaMeUrl, sendInteraktMessage } from '../../utils/whatsappUtils';
+import { emitSystemToast } from '../common/SystemToastStack';
 import {
-  Rocket,
-  MessageSquare,
-  CreditCard,
-  Smartphone,
-  Plus,
-  CheckCircle2,
-  Clock,
-  Search,
-  Filter,
-  Building2,
-  UserCheck,
-  Edit3,
-  Download
-} from 'lucide-react';
+  OVER_SERVICE_WORKFLOW_STAGES,
+  buildActiveAddonsSummary,
+  buildBilingualServiceShareMessage,
+  createDefaultAddonSoftwares,
+  createDefaultDltConfig,
+  createDefaultGatewayConfig,
+  createDefaultWebsiteConfig,
+  createDefaultWhatsappConfig,
+  getEarliestRenewalInfo,
+} from '../../utils/overServiceUtils';
+import { OverServiceGatewayCards } from './overService/OverServiceGatewayCards';
+import { OverServiceWebsiteCard } from './overService/OverServiceWebsiteCard';
+import { OverServiceAddonSoftwareSection } from './overService/OverServiceAddonSoftwareSection';
+import { OverServiceRegistryTable } from './overService/OverServiceRegistryTable';
+import { GasScriptUpdaterPanel } from '../common/GasScriptUpdaterModal';
 
 export const OverServiceView: React.FC<{ id?: string }> = ({ id }) => {
-  const {
-    overServices,
-    addOverService,
-    updateOverService,
-    allClients,
-    clients,
-    users,
-    currentUser,
-    language
-  } = useApp();
-
+  const { overServices, addOverService, updateOverService, allClients, clients, billingRecords, users, currentUser, language } = useApp();
   const isUrdu = language === 'ur';
+  const today = getLocalDateString();
   const sourceClients = allClients && allClients.length > 0 ? allClients : clients;
 
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [selectedClientId, setSelectedClientId] = useState<string>(sourceClients[0]?.id || '');
   const [executiveName, setExecutiveName] = useState<string>(currentUser?.name || 'Support Executive');
-  const [dltSms, setDltSms] = useState<string>('Active - Entity & Template Verified');
-  const [dltEntityId, setDltEntityId] = useState<string>('');
-  const [paymentGateway, setPaymentGateway] = useState<string>('Active - Live Merchant Connected');
-  const [paymentMerchantId, setPaymentMerchantId] = useState<string>('');
-  const [whatsappApi, setWhatsappApi] = useState<string>('Connected - Meta Cloud WABA Verified');
-  const [whatsappWabaNumber, setWhatsappWabaNumber] = useState<string>('');
-  const [overServiceDetails, setOverServiceDetails] = useState<string>('');
-  const [status, setStatus] = useState<'Pending' | 'In Progress' | 'Completed'>('Completed');
-  const [remarks, setRemarks] = useState<string>('');
-  const [searchQuery, setSearchQuery] = useState<string>('');
-  const [execFilter, setExecFilter] = useState<string>('ALL');
-  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [workflowStage, setWorkflowStage] = useState<OverServiceWorkflowStage>('1. Requirement Captured (Support)');
+  const [dltConfig, setDltConfig] = useState(() => createDefaultDltConfig(today));
+  const [gatewayConfig, setGatewayConfig] = useState(() => createDefaultGatewayConfig(today));
+  const [whatsappConfig, setWhatsappConfig] = useState(() => createDefaultWhatsappConfig(today));
+  const [websiteConfig, setWebsiteConfig] = useState(() => createDefaultWebsiteConfig(today, false));
+  const [addonSoftwares, setAddonSoftwares] = useState(() => createDefaultAddonSoftwares(today));
+  const [customAddonSoftwareName, setCustomAddonSoftwareName] = useState('');
+  const [remarks, setRemarks] = useState('');
+  const [showGasUpdater, setShowGasUpdater] = useState(false);
+  const [lastWaFallback, setLastWaFallback] = useState<{ label: string; url: string } | null>(null);
 
   const supportTeamNames = useMemo(() => {
-    const names = new Set<string>(['Umar Farooq', 'Sumayya', 'Farman', 'Haneef', 'Khaja Shareef', 'Techno Admin']);
-    users
-      .filter(u => u.role === UserRole.SUPPORT_EXECUTIVE || u.role === UserRole.SUPPORT_MANAGER)
-      .forEach(u => {
-        if (u.name) names.add(u.name.trim());
-      });
-    sourceClients.forEach(c => {
-      if (c.assignedExecutive) names.add(c.assignedExecutive.trim());
+    const names = new Set<string>(['Sumayya', 'Haneef', 'Farman', 'Umar Farooq', 'Nishat Fatima', 'Sumayya Medak', 'MMFI']);
+    users.filter(u => u.role === UserRole.SUPPORT_EXECUTIVE || u.role === UserRole.SUPPORT_MANAGER).forEach(u => {
+      if (u.name) names.add(u.name.trim());
     });
+    sourceClients.forEach(c => { if (c.assignedExecutive) names.add(c.assignedExecutive.trim()); });
     return Array.from(names).filter(Boolean);
   }, [users, sourceClients]);
 
+  const activeClient = useMemo(
+    () => sourceClients.find(c => c.id === selectedClientId) || sourceClients[0],
+    [sourceClients, selectedClientId]
+  );
+
+  const matchedBilling = useMemo(
+    () => billingRecords.find(b => b.teId === activeClient?.teId || b.clientName === activeClient?.name),
+    [billingRecords, activeClient]
+  );
+
   const handleClientSelect = (cid: string) => {
     setSelectedClientId(cid);
+    setEditingId(null);
     const found = sourceClients.find(c => c.id === cid);
-    if (found) {
-      if (found.assignedExecutive) setExecutiveName(found.assignedExecutive);
-      if (found.dltSmsStatus) setDltSms(found.dltSmsStatus);
-      if (found.paymentGatewayStatus) setPaymentGateway(found.paymentGatewayStatus);
-      if (found.whatsappApiStatus) setWhatsappApi(found.whatsappApiStatus);
-      if (found.phone) setWhatsappWabaNumber(found.phone);
+    if (!found) return;
+    if (found.assignedExecutive) setExecutiveName(found.assignedExecutive);
+
+    const existing = overServices.find(
+      o => (found.teId && o.teId === found.teId) || o.clientId === found.id || o.clientName === found.name
+    );
+    if (existing) {
+      loadEntryForEdit(existing);
+      return;
     }
+
+    const isFreeEligible = /advance|premium/i.test(found.plan || '');
+    setWorkflowStage('1. Requirement Captured (Support)');
+    setDltConfig(createDefaultDltConfig(today));
+    setGatewayConfig(createDefaultGatewayConfig(today));
+    setWhatsappConfig({ ...createDefaultWhatsappConfig(today), wabaNumber: found.phone || '' });
+    setWebsiteConfig(createDefaultWebsiteConfig(today, isFreeEligible));
+    setAddonSoftwares(createDefaultAddonSoftwares(today));
+    setCustomAddonSoftwareName('');
+    setRemarks('');
+  };
+
+  const loadEntryForEdit = (entry: OverServiceEntry) => {
+    setEditingId(entry.id);
+    if (entry.clientId) setSelectedClientId(entry.clientId);
+    if (entry.executiveName) setExecutiveName(entry.executiveName);
+    setWorkflowStage(entry.workflowStage || '1. Requirement Captured (Support)');
+    setDltConfig(entry.dltConfig || createDefaultDltConfig(today));
+    setGatewayConfig(entry.paymentGatewayConfig || createDefaultGatewayConfig(today));
+    setWhatsappConfig(entry.whatsappApiConfig || createDefaultWhatsappConfig(today));
+    setWebsiteConfig(entry.websiteConfig || createDefaultWebsiteConfig(today, false));
+    setAddonSoftwares(
+      entry.addonSoftwares && entry.addonSoftwares.length > 0 ? entry.addonSoftwares : createDefaultAddonSoftwares(today)
+    );
+    setCustomAddonSoftwareName(entry.customAddonSoftwareName || '');
+    setRemarks(entry.remarks || '');
+  };
+
+  const draftSummary = useMemo(
+    () => buildActiveAddonsSummary({ dltConfig, paymentGatewayConfig: gatewayConfig, whatsappApiConfig: whatsappConfig, websiteConfig, addonSoftwares, customAddonSoftwareName }),
+    [dltConfig, gatewayConfig, whatsappConfig, websiteConfig, addonSoftwares, customAddonSoftwareName]
+  );
+
+  const dispatchWhatsApp = async (
+    kind: 'dlt' | 'gateway' | 'whatsapp' | 'website' | 'addon_software' | 'renewal_reminder',
+    targetEntry?: Partial<OverServiceEntry>
+  ) => {
+    const entryObj: Partial<OverServiceEntry> = targetEntry || {
+      clientName: activeClient?.name || 'Enterprise Client',
+      clientPhone: activeClient?.phone || matchedBilling?.clientPhone,
+      dltConfig,
+      paymentGatewayConfig: gatewayConfig,
+      whatsappApiConfig: whatsappConfig,
+      websiteConfig,
+      addonSoftwares,
+      customAddonSoftwareName,
+    };
+    const msg = buildBilingualServiceShareMessage(kind, entryObj, isUrdu);
+    const phone = entryObj.clientPhone || activeClient?.phone || matchedBilling?.clientPhone || '';
+    try { await navigator.clipboard.writeText(msg); } catch {}
+    const res = await sendInteraktMessage({
+      phoneNumber: phone,
+      message: msg,
+      clientName: entryObj.clientName,
+    });
+    const fallbackUrl = res.fallbackUrl || buildWaMeUrl(phone, msg);
+    setLastWaFallback({ label: `${entryObj.clientName || 'Client'} (${kind.replace('_', ' ')})`, url: fallbackUrl });
+    emitSystemToast({
+      title: res.success && !res.simulated ? 'Sent via Interakt WABA' : 'Message Copied & Link Ready',
+      message: res.success && !res.simulated ? `Dispatched to ${entryObj.clientName}` : 'Use the Open WhatsApp link bar below if needed.',
+      type: res.success && !res.simulated ? 'success' : 'info',
+    });
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const clientObj = sourceClients.find(c => c.id === selectedClientId);
-    const clientName = clientObj?.name || clientObj?.company || 'Enterprise Client';
+    const clientName = activeClient?.name || activeClient?.company || 'Enterprise Client';
+    const teId = activeClient?.teId || matchedBilling?.teId || activeClient?.id || '';
+    const renew = getEarliestRenewalInfo({ dltConfig, paymentGatewayConfig: gatewayConfig, whatsappApiConfig: whatsappConfig, websiteConfig, addonSoftwares });
+    const autoStage: OverServiceWorkflowStage =
+      (renew.severity === 'overdue' || renew.severity === 'due_soon') && workflowStage === '4. Active & Live'
+        ? '5. Renewal Due / Expired'
+        : workflowStage;
 
-    addOverService({
+    const payload: Omit<OverServiceEntry, 'id'> = {
       clientId: selectedClientId || `CLI-${Date.now()}`,
+      teId,
       clientName,
-      date: getLocalDateString(),
+      clientPhone: activeClient?.phone || matchedBilling?.clientPhone || '',
+      billingModel: matchedBilling?.billingModel || activeClient?.billingModel || 'Plan Based',
+      date: today,
       executiveName: executiveName || currentUser?.name || 'Support Executive',
-      dltSms,
-      dltEntityId,
-      paymentGateway,
-      paymentMerchantId,
-      whatsappApi,
-      whatsappWabaNumber,
-      overServiceDetails:
-        overServiceDetails.trim() ||
-        `DLT SMS (${dltSms}) + Payment Gateway (${paymentGateway}) + WhatsApp API (${whatsappApi})`,
-      status,
-      remarks
-    });
+      workflowStage: autoStage,
+      dltSms: dltConfig.enabled ? `${dltConfig.smsPlanCredits} · ${dltConfig.status}` : 'Not Taken',
+      dltEntityId: dltConfig.entityId || dltConfig.senderHeader,
+      dltConfig,
+      paymentGateway: gatewayConfig.enabled ? `${gatewayConfig.provider} · ${gatewayConfig.status}` : 'Not Taken',
+      paymentMerchantId: gatewayConfig.merchantId,
+      paymentGatewayConfig: gatewayConfig,
+      whatsappApi: whatsappConfig.enabled ? `${whatsappConfig.provider} · ${whatsappConfig.status}` : 'Not Taken',
+      whatsappWabaNumber: whatsappConfig.wabaNumber,
+      whatsappApiConfig: whatsappConfig,
+      websiteConfig,
+      addonSoftwares,
+      customAddonSoftwareName: customAddonSoftwareName.trim(),
+      activeSummaryBadge: draftSummary,
+      overServiceDetails: draftSummary,
+      status: autoStage === '4. Active & Live' ? 'Completed' : autoStage === '3. Pending Manager Purchase' ? 'In Progress' : 'Pending',
+      remarks: remarks.trim(),
+    };
 
-    setOverServiceDetails('');
-    setRemarks('');
-    setSavedNotice(
-      isUrdu
-        ? `اوور سروس ریکارڈ (${clientName}) کامیابی سے محفوظ ہو گیا!`
-        : `Over Service record for ${clientName} saved successfully!`
-    );
-    setTimeout(() => setSavedNotice(null), 3500);
+    if (editingId) {
+      updateOverService(editingId, payload);
+      setEditingId(null);
+    } else {
+      addOverService(payload);
+    }
   };
 
-  const filteredOverServices = useMemo(() => {
-    return overServices.filter(entry => {
-      if (execFilter !== 'ALL' && entry.executiveName.toLowerCase() !== execFilter.toLowerCase()) {
-        return false;
-      }
-      const q = searchQuery.toLowerCase().trim();
-      if (!q) return true;
-      return (
-        entry.clientName.toLowerCase().includes(q) ||
-        entry.executiveName.toLowerCase().includes(q) ||
-        entry.dltSms.toLowerCase().includes(q) ||
-        entry.paymentGateway.toLowerCase().includes(q) ||
-        entry.whatsappApi.toLowerCase().includes(q) ||
-        (entry.overServiceDetails || '').toLowerCase().includes(q)
-      );
+  const handleExportCSV = () => {
+    const headers = ['TE ID', 'Institution', 'Executive', 'Workflow Stage', 'Active Add-on Services', 'Website Type', 'Website URL', 'Next Renewal', 'Remarks'];
+    const rows = overServices.map(o => {
+      const r = getEarliestRenewalInfo(o);
+      return [
+        o.teId || o.clientId, o.clientName, o.executiveName, o.workflowStage || o.status,
+        o.activeSummaryBadge || buildActiveAddonsSummary(o),
+        o.websiteConfig?.category || 'None', o.websiteConfig?.liveWebsiteUrl || '', r.earliestDate || '-', o.remarks || '',
+      ].map(v => `"${String(v).replace(/"/g, '""')}"`);
     });
-  }, [overServices, execFilter, searchQuery]);
-
-  const handleExportOverServicesCSV = () => {
-    const headers = [
-      'ID',
-      'Date',
-      'Client Name',
-      'Support Executive',
-      'DLT SMS',
-      'DLT Entity ID',
-      'Payment Gateway',
-      'Merchant ID',
-      'WhatsApp API',
-      'WABA Number',
-      'Over Service Summary',
-      'Status',
-      'Remarks'
-    ];
-    const rows = filteredOverServices.map(o => [
-      o.id,
-      o.date,
-      `"${(o.clientName || '').replace(/"/g, '""')}"`,
-      `"${(o.executiveName || '').replace(/"/g, '""')}"`,
-      `"${(o.dltSms || '').replace(/"/g, '""')}"`,
-      `"${(o.dltEntityId || '').replace(/"/g, '""')}"`,
-      `"${(o.paymentGateway || '').replace(/"/g, '""')}"`,
-      `"${(o.paymentMerchantId || '').replace(/"/g, '""')}"`,
-      `"${(o.whatsappApi || '').replace(/"/g, '""')}"`,
-      `"${(o.whatsappWabaNumber || '').replace(/"/g, '""')}"`,
-      `"${(o.overServiceDetails || '').replace(/"/g, '""')}"`,
-      o.status,
-      `"${(o.remarks || '').replace(/"/g, '""')}"`
-    ]);
-    const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const blob = new Blob([[headers.join(','), ...rows.map(r => r.join(','))].join('\n')], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `TEDOS_Over_Service_${getLocalDateString()}.csv`;
+    a.download = `TEDOS_Addon_Web_Services_${today}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
 
   return (
-    <div id={id || 'over-service-view'} className="space-y-6 max-w-6xl mx-auto pb-12 animate-slide-up">
-      {/* Header Banner */}
-      <div className="p-6 rounded-3xl bg-gradient-to-r from-indigo-900 via-blue-900 to-slate-900 text-white shadow-xl flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="flex items-start gap-4">
-          <div className="p-3.5 rounded-2xl bg-white/10 border border-white/15 text-amber-300 shrink-0">
-            <Rocket size={26} />
-          </div>
+    <div id={id || 'over-service-view'} className="space-y-6 max-w-7xl mx-auto pb-12 animate-slide-up" dir={isUrdu ? 'rtl' : 'ltr'}>
+      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex items-start gap-3">
+          <div className="p-2.5 rounded-xl bg-indigo-600 text-white shrink-0"><Rocket size={22} /></div>
           <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
-                COO • Director • Support Manager • Operation Manager
-              </span>
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase bg-amber-500/20 text-amber-300 border border-amber-400/30">
-                3-Gateway Over Service Hub
-              </span>
-            </div>
-            <h1 className="text-xl sm:text-2xl font-black mt-1">
-              {isUrdu
-                ? 'اوور سروس حب — (a) DLT SMS (b) Payment Gateway (c) WhatsApp API'
-                : 'Over Service Hub — (a) DLT SMS • (b) Payment Gateway • (c) WhatsApp API'}
+            <h1 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-100">
+              {isUrdu ? 'ایڈ آن سروسز، ویب سائٹ اور تجدید مینجمنٹ حب' : 'Add-On Services, Website & Renewal Management Hub'}
             </h1>
-            <p className="text-xs text-blue-100/90 mt-1 max-w-2xl">
+            <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
               {isUrdu
-                ? 'سپورٹ مینیجر، آپریشن مینیجر، سی او او اور ڈائریکٹر کے لیے خصوصی ماڈیول جہاں ہر کلائنٹ کی DLT SMS، پیمنٹ گیٹ وے اور واٹس ایپ API کنفیگریشن اور اوور سروس ریکارڈ منظم کیا جاتا ہے۔'
-                : 'Dedicated module replacing Daily Work Log for Support Manager & Leadership to track (a) DLT SMS, (b) Payment Gateway, and (c) WhatsApp API integrations across all clients.'}
+                ? 'DLT SMS · Payment Gateway · WhatsApp API · Website/Domain/Hosting · Add-On Software (Payroll / Roznamcha Hifz) · Add-on & Web Services شیٹ سنک'
+                : 'DLT SMS · Payment Gateway · WhatsApp API · Website/Domain/Hosting · Payroll & Roznamcha Hifz Add-Ons · Auto-synced to Google Sheets'}
             </p>
           </div>
         </div>
-
-        <button
-          type="button"
-          onClick={handleExportOverServicesCSV}
-          className="px-4 py-2.5 rounded-2xl bg-white text-slate-900 hover:bg-blue-50 text-xs font-black flex items-center gap-2 shadow-md cursor-pointer self-start lg:self-auto shrink-0"
-        >
-          <Download size={15} className="text-blue-600" />
-          <span>{isUrdu ? 'ایکسپورٹ CSV رپورٹ' : 'Export Over Service CSV'}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setShowGasUpdater(v => !v)}
+            className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Code2 size={14} className="text-indigo-600 dark:text-indigo-400" />
+            <span>{isUrdu ? 'گوگل شیٹ اسکرپٹ اپ ڈیٹ' : 'Apps Script Update'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleExportCSV}
+            className="px-3.5 py-2 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Download size={14} />
+            <span>{isUrdu ? 'ایکسپورٹ CSV' : 'Export CSV'}</span>
+          </button>
+        </div>
       </div>
 
-      {savedNotice && (
-        <div className="p-4 rounded-2xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-800 dark:text-emerald-200 text-xs font-bold flex items-center gap-2">
-          <CheckCircle2 size={18} className="text-emerald-600 shrink-0" />
-          <span>{savedNotice}</span>
+      {showGasUpdater && <GasScriptUpdaterPanel isUrdu={isUrdu} onClose={() => setShowGasUpdater(false)} />}
+
+      {lastWaFallback && (
+        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="font-semibold text-emerald-900 dark:text-emerald-200 flex items-center gap-2">
+            <CheckCircle2 size={15} />
+            WhatsApp draft copied for {lastWaFallback.label}.
+          </span>
+          <a
+            href={lastWaFallback.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+          >
+            Open WhatsApp Chat
+          </a>
         </div>
       )}
 
-      {/* 3-Pillar Form Card */}
-      <MaterialCard variant="elevated" className="p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-        <form onSubmit={handleSubmit} className="space-y-5 text-xs">
-          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-            <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
-              <Plus size={18} className="text-blue-600" />
-              <span>
-                {isUrdu
-                  ? 'نئی اوور سروس انٹری شامل کریں (DLT SMS • Payment Gateway • WhatsApp API)'
-                  : 'Add / Update Over Service Entry (DLT SMS • Payment Gateway • WhatsApp API)'}
-              </span>
-            </h2>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {/* Client Selector */}
+      <form onSubmit={handleSubmit} className="space-y-5">
+        {/* Workflow Stage & Client Selection */}
+        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
             <div>
-              <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
-                {isUrdu ? 'کلائنٹ منتخب کریں (Select Client) *' : 'Select Client *'}
+              <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                {isUrdu ? 'ادارہ / کلائنٹ منتخب کریں *' : 'Select Client Institution *'}
               </label>
               <select
                 value={selectedClientId}
                 onChange={e => handleClientSelect(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-bold"
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-semibold"
               >
                 {sourceClients.map(c => (
                   <option key={c.id} value={c.id}>
-                    {c.name} ({c.teId || c.id}) — {c.assignedExecutive || 'Assigned'}
+                    {c.name} ({c.teId || c.id}) — {c.plan || 'Standard'}
                   </option>
                 ))}
               </select>
             </div>
-
-            {/* Support Executive Selector */}
             <div>
-              <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
-                {isUrdu ? 'سپورٹ ایگزیکٹو (Support Team Member)' : 'Assigned Support Executive'}
+              <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                {isUrdu ? 'تفویض سپورٹ ایگزیکٹو' : 'Assigned Support Executive'}
               </label>
               <select
                 value={executiveName}
                 onChange={e => setExecutiveName(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-bold"
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-semibold"
               >
-                {supportTeamNames.map(name => (
-                  <option key={name} value={name}>
-                    👤 {name}
-                  </option>
-                ))}
+                {supportTeamNames.map(n => <option key={n} value={n}>{n}</option>)}
               </select>
             </div>
-
-            {/* Status */}
             <div>
-              <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
-                {isUrdu ? 'اوور سروس اسٹیٹس (Status)' : 'Over Service Status'}
+              <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                {isUrdu ? 'مین شیٹ سمری اسٹرنگ (خودکار)' : 'Main Sheet "Active Add-on Services" Summary'}
               </label>
-              <select
-                value={status}
-                onChange={e => setStatus(e.target.value as any)}
-                className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-bold"
-              >
-                <option value="Completed">✅ Completed & Live</option>
-                <option value="In Progress">⏳ In Progress</option>
-                <option value="Pending">🕒 Pending KYC / Approval</option>
-              </select>
-            </div>
-          </div>
-
-          {/* The 3 Mandatory Fields: (a) DLT SMS, (b) Payment Gateway, (c) WhatsApp API */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            {/* (a) DLT SMS */}
-            <div className="p-4 rounded-2xl border-2 border-blue-500/30 bg-blue-500/5 space-y-3">
-              <div className="flex items-center gap-2">
-                <div className="p-2 rounded-xl bg-blue-600 text-white">
-                  <MessageSquare size={16} />
-                </div>
-                <div>
-                  <span className="text-[10px] font-mono uppercase font-black text-blue-600 block">
-                    Field (a)
-                  </span>
-                  <h3 className="text-sm font-black text-slate-900 dark:text-white">
-                    (a) DLT SMS Integration
-                  </h3>
-                </div>
-              </div>
-
-              <div>
-                <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
-                  DLT SMS Status & Operator
-                </label>
-                <select
-                  value={dltSms}
-                  onChange={e => setDltSms(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-blue-300 dark:border-blue-800 bg-white dark:bg-slate-900 font-bold"
-                >
-                  <option value="Active - Entity & Template Verified">✅ Active - Entity & Template Verified</option>
-                  <option value="Jio / Airtel DLT Header Approved">📡 Jio / Airtel DLT Header Approved</option>
-                  <option value="Pending Template Approval">⏳ Pending Template Approval</option>
-                  <option value="KYC Submitted - Awaiting Entity ID">🕒 KYC Submitted - Awaiting Entity ID</option>
-                  <option value="Not Configured">❌ Not Configured</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
-                  DLT Principal Entity ID / Header
-                </label>
-                <input
-                  type="text"
-                  value={dltEntityId}
-                  onChange={e => setDltEntityId(e.target.value)}
-                  placeholder="e.g. 120115900012345 (6-Char Header)"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
-                />
-              </div>
-            </div>
-
-            {/* (b) Payment Gateway */}
-            <div className="p-4 rounded-2xl border-2 border-purple-500/30 bg-purple-500/5 space-y-3">
-              <div className="flex items-center gap-2">
-                <div className="p-2 rounded-xl bg-purple-600 text-white">
-                  <CreditCard size={16} />
-                </div>
-                <div>
-                  <span className="text-[10px] font-mono uppercase font-black text-purple-600 block">
-                    Field (b)
-                  </span>
-                  <h3 className="text-sm font-black text-slate-900 dark:text-white">
-                    (b) Payment Gateway
-                  </h3>
-                </div>
-              </div>
-
-              <div>
-                <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
-                  Payment Gateway Provider & Status
-                </label>
-                <select
-                  value={paymentGateway}
-                  onChange={e => setPaymentGateway(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-purple-300 dark:border-purple-800 bg-white dark:bg-slate-900 font-bold"
-                >
-                  <option value="Active - Live Merchant Connected">✅ Active - Live Merchant Connected</option>
-                  <option value="Razorpay Live API Integrated">💳 Razorpay Live API Integrated</option>
-                  <option value="PayU / Cashfree Webhook Active">💳 PayU / Cashfree Webhook Active</option>
-                  <option value="PhonePe / UPI Dynamic QR Active">📱 PhonePe / UPI Dynamic QR Active</option>
-                  <option value="Pending Bank KYC Verification">⏳ Pending Bank KYC Verification</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
-                  Merchant ID / Webhook Reference
-                </label>
-                <input
-                  type="text"
-                  value={paymentMerchantId}
-                  onChange={e => setPaymentMerchantId(e.target.value)}
-                  placeholder="e.g. MID-RZP-99201"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
-                />
-              </div>
-            </div>
-
-            {/* (c) WhatsApp API */}
-            <div className="p-4 rounded-2xl border-2 border-emerald-500/30 bg-emerald-500/5 space-y-3">
-              <div className="flex items-center gap-2">
-                <div className="p-2 rounded-xl bg-emerald-600 text-white">
-                  <Smartphone size={16} />
-                </div>
-                <div>
-                  <span className="text-[10px] font-mono uppercase font-black text-emerald-600 block">
-                    Field (c)
-                  </span>
-                  <h3 className="text-sm font-black text-slate-900 dark:text-white">
-                    (c) WhatsApp API
-                  </h3>
-                </div>
-              </div>
-
-              <div>
-                <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
-                  WhatsApp Cloud / WABA Status
-                </label>
-                <select
-                  value={whatsappApi}
-                  onChange={e => setWhatsappApi(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-emerald-300 dark:border-emerald-800 bg-white dark:bg-slate-900 font-bold"
-                >
-                  <option value="Connected - Meta Cloud WABA Verified">✅ Connected - Meta Cloud WABA Verified</option>
-                  <option value="Automated Invoice PDF & Ledger Active">📄 Automated Invoice PDF & Ledger Active</option>
-                  <option value="Green Tick / Business Manager Verified">🟢 Green Tick / Business Manager Verified</option>
-                  <option value="Template Approval In Progress">⏳ Template Approval In Progress</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
-                  Connected WhatsApp Business Number
-                </label>
-                <input
-                  type="text"
-                  value={whatsappWabaNumber}
-                  onChange={e => setWhatsappWabaNumber(e.target.value)}
-                  placeholder="e.g. +91 98765 43210"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
-                />
+              <div className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-xs font-medium text-indigo-700 dark:text-indigo-300 truncate" title={draftSummary}>
+                {draftSummary}
               </div>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
-                {isUrdu ? 'اوور سروس کی تفصیل (Over Service Details)' : 'Over Service Scope & Details'}
-              </label>
-              <input
-                type="text"
-                value={overServiceDetails}
-                onChange={e => setOverServiceDetails(e.target.value)}
-                placeholder="e.g. Custom ERP Automated Billing + DLT SMS + Razorpay + WhatsApp API..."
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
-              />
-            </div>
-
-            <div>
-              <label className="font-bold text-slate-700 dark:text-slate-300 block mb-1">
-                {isUrdu ? 'مینیجر / سی او او ریمارکس (Remarks)' : 'Manager / COO Audit Remarks'}
-              </label>
-              <input
-                type="text"
-                value={remarks}
-                onChange={e => setRemarks(e.target.value)}
-                placeholder="Verification remark or compliance note..."
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
-              />
+          <div className="space-y-1.5">
+            <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+              {isUrdu ? 'ورک فلو مرحلہ (Support → Manager Purchase → Live)' : 'Workflow Stage Tracker (Support → Manager Purchase → Live)'}
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
+              {OVER_SERVICE_WORKFLOW_STAGES.map(stage => (
+                <button
+                  key={stage}
+                  type="button"
+                  onClick={() => setWorkflowStage(stage)}
+                  className={`px-3 py-2 rounded-lg text-[11px] font-semibold border text-left cursor-pointer transition-colors ${
+                    workflowStage === stage
+                      ? 'bg-indigo-600 text-white border-indigo-600'
+                      : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {stage}
+                </button>
+              ))}
             </div>
           </div>
+        </section>
 
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <OverServiceGatewayCards
+            isUrdu={isUrdu}
+            dltConfig={dltConfig}
+            setDltConfig={setDltConfig}
+            gatewayConfig={gatewayConfig}
+            setGatewayConfig={setGatewayConfig}
+            whatsappConfig={whatsappConfig}
+            setWhatsappConfig={setWhatsappConfig}
+            onShareServiceWhatsApp={kind => dispatchWhatsApp(kind)}
+          />
+          <OverServiceWebsiteCard
+            isUrdu={isUrdu}
+            websiteConfig={websiteConfig}
+            setWebsiteConfig={setWebsiteConfig}
+            onShareWebsiteWhatsApp={() => dispatchWhatsApp('website')}
+          />
+        </div>
+
+        <OverServiceAddonSoftwareSection
+          isUrdu={isUrdu}
+          addonSoftwares={addonSoftwares}
+          setAddonSoftwares={setAddonSoftwares}
+          customAddonSoftwareName={customAddonSoftwareName}
+          setCustomAddonSoftwareName={setCustomAddonSoftwareName}
+          onShareAddonWhatsApp={() => dispatchWhatsApp('addon_software')}
+        />
+
+        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div className="flex-1">
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              {isUrdu ? 'مینیجر / سی او او آڈٹ ریمارکس' : 'Manager Remarks & Provisioning Notes'}
+            </label>
+            <input
+              value={remarks}
+              onChange={e => setRemarks(e.target.value)}
+              placeholder="Purchase approval ref, domain registrar login location, or add-on deployment notes..."
+              className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+            />
+          </div>
           <button
             type="submit"
-            className="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white font-black text-xs uppercase tracking-wider shadow-lg cursor-pointer"
+            className="px-5 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
           >
-            {isUrdu
-              ? '+ اوور سروس ریکارڈ محفوظ کریں (Save Over Service Record)'
-              : '+ Save Over Service Configuration (DLT SMS • Payment Gateway • WhatsApp API)'}
+            <Plus size={15} />
+            <span>
+              {editingId
+                ? (isUrdu ? 'اپ ڈیٹ کریں اور گوگل شیٹ سنک کریں' : 'Update & Sync Add-On Services')
+                : (isUrdu ? 'محفوظ کریں اور Add-on & Web Services سنک کریں' : 'Save & Sync to Add-on & Web Services')}
+            </span>
           </button>
-        </form>
-      </MaterialCard>
+        </section>
+      </form>
 
-      {/* Existing Over Service Records Table */}
-      <MaterialCard variant="elevated" className="p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
-          <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
-            {isUrdu ? `تمام کلائنٹس کا اوور سروس ریکارڈ (${filteredOverServices.length})` : `Active Over Service Registry (${filteredOverServices.length})`}
-          </h3>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <select
-              value={execFilter}
-              onChange={e => setExecFilter(e.target.value)}
-              className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold"
-            >
-              <option value="ALL">All Support Executives</option>
-              {supportTeamNames.map(n => (
-                <option key={n} value={n}>
-                  👤 {n}
-                </option>
-              ))}
-            </select>
-
-            <div className="relative">
-              <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
-                placeholder="Search client or gateway..."
-                className="pl-8 pr-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs"
-              />
-            </div>
-          </div>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 text-[10px] font-mono uppercase text-slate-400">
-                <th className="py-2.5 px-3">Client & Executive</th>
-                <th className="py-2.5 px-3">(a) DLT SMS</th>
-                <th className="py-2.5 px-3">(b) Payment Gateway</th>
-                <th className="py-2.5 px-3">(c) WhatsApp API</th>
-                <th className="py-2.5 px-3">Over Service Summary</th>
-                <th className="py-2.5 px-3">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {filteredOverServices.map(item => (
-                <tr key={item.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                  <td className="py-3 px-3">
-                    <div className="font-black text-slate-900 dark:text-white">{item.clientName}</div>
-                    <div className="text-[10px] text-indigo-600 font-bold">
-                      👤 {item.executiveName} • {item.date}
-                    </div>
-                  </td>
-                  <td className="py-3 px-3">
-                    <div className="font-bold text-blue-700 dark:text-blue-300">{item.dltSms}</div>
-                    {item.dltEntityId && (
-                      <div className="text-[10px] font-mono text-slate-500">ID: {item.dltEntityId}</div>
-                    )}
-                  </td>
-                  <td className="py-3 px-3">
-                    <div className="font-bold text-purple-700 dark:text-purple-300">{item.paymentGateway}</div>
-                    {item.paymentMerchantId && (
-                      <div className="text-[10px] font-mono text-slate-500">MID: {item.paymentMerchantId}</div>
-                    )}
-                  </td>
-                  <td className="py-3 px-3">
-                    <div className="font-bold text-emerald-700 dark:text-emerald-300">{item.whatsappApi}</div>
-                    {item.whatsappWabaNumber && (
-                      <div className="text-[10px] font-mono text-slate-500">WABA: {item.whatsappWabaNumber}</div>
-                    )}
-                  </td>
-                  <td className="py-3 px-3 max-w-xs">
-                    <div className="text-slate-700 dark:text-slate-200 font-medium">{item.overServiceDetails}</div>
-                    {item.remarks && <div className="text-[10px] text-slate-400 mt-0.5">Note: {item.remarks}</div>}
-                  </td>
-                  <td className="py-3 px-3">
-                    <select
-                      value={item.status}
-                      onChange={e => updateOverService(item.id, { status: e.target.value as any })}
-                      className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border ${
-                        item.status === 'Completed'
-                          ? 'bg-emerald-500/10 text-emerald-700 border-emerald-500/30'
-                          : item.status === 'In Progress'
-                            ? 'bg-blue-500/10 text-blue-700 border-blue-500/30'
-                            : 'bg-amber-500/10 text-amber-700 border-amber-500/30'
-                      }`}
-                    >
-                      <option value="Completed">Completed</option>
-                      <option value="In Progress">In Progress</option>
-                      <option value="Pending">Pending</option>
-                    </select>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </MaterialCard>
+      <OverServiceRegistryTable
+        isUrdu={isUrdu}
+        entries={overServices}
+        supportTeamNames={supportTeamNames}
+        onLoadEntryForEdit={loadEntryForEdit}
+        onUpdateStage={(entryId, stage) => updateOverService(entryId, { workflowStage: stage })}
+        onSendRenewalReminder={entry => dispatchWhatsApp('renewal_reminder', entry)}
+      />
     </div>
   );
 };

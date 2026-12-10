@@ -37,8 +37,8 @@ export const PayrollPortalView: React.FC<PayrollPortalViewProps> = ({ id }) => {
   const monthlyIncentive = (currentUser as any)?.monthlyIncentive || 2500;
   const totalPay = baseSalary + monthlyIncentive;
 
-  // Verified technoevident.xyz Payroll Attendance Portal
-  const ATTENDANCE_PORTAL_URL = 'https://technoevident.xyz/';
+  // Verified Payroll Attendance Portal URL
+  const ATTENDANCE_PORTAL_URL = 'https://payroll.technoevident.tech/user';
 
   return (
     <div id={id || 'tedos-payroll-portal-view'} className="space-y-6 animate-fade-in pb-12">

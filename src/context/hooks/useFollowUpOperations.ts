@@ -61,6 +61,23 @@ export function useFollowUpOperations({
   });
 
   useEffect(() => {
+    let active = true;
+    fetch('/api/over-services')
+      .then(r => (r.ok ? r.json() : null))
+      .then(data => {
+        if (!active || !data?.success || !Array.isArray(data.overServices)) return;
+        if (data.overServices.length > 0) {
+          setOverServices(data.overServices);
+          if (typeof window !== 'undefined') {
+            localStorage.setItem('tedos_over_services', JSON.stringify(data.overServices));
+          }
+        }
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
     if (followUps.length > 0) {
       try {
         localStorage.setItem('tedos_followups_v4', JSON.stringify(followUps));
@@ -69,14 +86,32 @@ export function useFollowUpOperations({
   }, [followUps]);
 
   const addOverService = (entry: Omit<OverServiceEntry, 'id'>) => {
-    const newEntry: OverServiceEntry = { ...entry, id: `OVS-${Date.now().toString().slice(-5)}` };
+    const newEntry: OverServiceEntry = { ...entry, id: `OVS-${Date.now().toString().slice(-6)}` };
     setOverServices(prev => {
-      const updated = [newEntry, ...prev];
+      const filtered = prev.filter(item => !(newEntry.teId && item.teId && item.teId.toLowerCase() === newEntry.teId.toLowerCase()));
+      const updated = [newEntry, ...filtered];
       if (typeof window !== 'undefined') {
         localStorage.setItem('tedos_over_services', JSON.stringify(updated));
       }
       return updated;
     });
+    fetch('/api/over-services', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(newEntry)
+    })
+      .then(r => r.json())
+      .then(json => {
+        if (json?.success && json.overService) {
+          setOverServices(prev => prev.map(item => (item.id === newEntry.id ? json.overService : item)));
+          emitSystemToast({
+            title: json.sheetSynced ? 'Add-on & Web Services Synced' : 'Saved Locally on Server',
+            message: json.sheetMessage || `${newEntry.clientName} updated in Add-on & Web Services.`,
+            type: json.sheetSynced ? 'success' : 'warning'
+          });
+        }
+      })
+      .catch(() => {});
   };
 
   const updateOverService = (id: string, updates: Partial<OverServiceEntry>) => {
@@ -87,6 +122,23 @@ export function useFollowUpOperations({
       }
       return updated;
     });
+    fetch(`/api/over-services/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updates)
+    })
+      .then(r => r.json())
+      .then(json => {
+        if (json?.success && json.overService) {
+          setOverServices(prev => prev.map(item => (item.id === id ? json.overService : item)));
+          emitSystemToast({
+            title: json.sheetSynced ? 'Service Stage Synced' : 'Updated Locally',
+            message: json.sheetMessage || 'Workflow & Add-on summary updated.',
+            type: json.sheetSynced ? 'success' : 'info'
+          });
+        }
+      })
+      .catch(() => {});
   };
 
   const addFollowUp = (

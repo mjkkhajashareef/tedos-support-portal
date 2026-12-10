@@ -135,6 +135,11 @@ function doGet(e) {
     }
   }
 
+  // 3.5. Add-on & Web Services fast-path
+  if (action === "getOverServices") {
+    return getOverServicesHandler_();
+  }
+
   var resolvedPath = e && e.pathInfo
     ? "/" + e.pathInfo
     : ((e && e.parameter && e.parameter.path) ? String(e.parameter.path) : "/");
@@ -404,6 +409,14 @@ function doPost(e) {
     } catch (opErr) {
       Logger.log("Error in operations fast-path: " + opErr.message);
     }
+  }
+
+  // FAST-PATH 4: Add-on & Web Services Tab + Main Summary Column Sync
+  if (actionData && actionData.action === "syncOverService") {
+    return handleSyncOverService_(actionData);
+  }
+  if (actionData && actionData.action === "updateAddonSummaryColumn") {
+    return handleUpdateAddonSummaryColumn_(actionData);
   }
 
   // Standard Dispatcher fallback (supports unwrapped REST tunnel envelopes)

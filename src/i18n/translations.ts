@@ -96,7 +96,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     selectRole: 'Select an operational account to log in:',
     loginButton: 'Enter Workspace',
     payrollNotice: 'Notice: Please mark your daily attendance on Techno Evident Payroll Portal before logging support tasks.',
-    markAttendanceFirst: 'Open Payroll Portal (technoevident.xyz)',
+    markAttendanceFirst: 'Open Payroll Portal (payroll.technoevident.tech)',
     
     logFormTitle: 'Submit Daily Support Work Log',
     clientLabel: 'Select Client',
@@ -155,7 +155,7 @@ export const TRANSLATIONS: Record<AppLanguage, TranslationDictionary> = {
     selectRole: 'لاگ ان کرنے کے لیے کردار منتخب کریں:',
     loginButton: 'سسٹم میں داخل ہوں',
     payrollNotice: 'اہم اطلاع: سپورٹ ورک لاگ درج کرنے سے پہلے پے رول پورٹل پر اپنی حاضری (Attendance) ضرور درج کریں۔',
-    markAttendanceFirst: 'حاضری پورٹل کھولیں (technoevident.xyz)',
+    markAttendanceFirst: 'حاضری پورٹل کھولیں (payroll.technoevident.tech)',
     
     logFormTitle: 'روزانہ سپورٹ ورک لاگ اندراج',
     clientLabel: 'کلائنٹ منتخب کریں',

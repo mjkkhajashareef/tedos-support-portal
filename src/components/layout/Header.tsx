@@ -289,10 +289,10 @@ export const Header: React.FC<HeaderProps> = ({ id }) => {
           <span className="xl:hidden text-[11px]">{language === 'ur' ? 'رپورٹس' : 'Export'}</span>
         </button>
 
-        {/* Direct Link to technoevident.xyz Payroll Attendance Portal */}
+        {/* Direct Link to Official Payroll Attendance Portal */}
         <a
           id="header-payroll-portal-btn"
-          href="https://technoevident.xyz/"
+          href="https://payroll.technoevident.tech/user"
           target="_blank"
           rel="noopener noreferrer"
           className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700/60 text-xs font-bold transition-all cursor-pointer select-none"

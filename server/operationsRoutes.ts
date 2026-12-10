@@ -6,6 +6,7 @@
 import express from "express";
 import path from "path";
 import { syncPayloadToGAS, fetchFromGAS, stripFormulaColumns } from "./gasSync.ts";
+import { registerOverServiceRoutes } from "./overServiceRoutes.ts";
 import {
   applyPaymentToBillingRecord,
   buildOnboardedBillingRecord,
@@ -23,6 +24,7 @@ export interface OperationsRoutesDeps {
 }
 
 export function registerOperationsRoutes(app: express.Application, deps: OperationsRoutesDeps) {
+  registerOverServiceRoutes(app, deps);
   const interactionsFile = path.join(deps.dataDir, "client_interactions.json");
   const paymentsFile = path.join(deps.dataDir, "payments.json");
 
@@ -147,7 +149,7 @@ export function registerOperationsRoutes(app: express.Application, deps: Operati
       const targetTab = resolveTabByBillingModel(newBillingRecord.billingModel);
       const safeSheetPayload = stripFormulaColumns(
         {
-          action: "onboardClient",
+          action: "addNewClient",
           targetSheet: targetTab,
           teId: newBillingRecord.teId,
           clientName: newBillingRecord.clientName,
@@ -173,9 +175,12 @@ export function registerOperationsRoutes(app: express.Application, deps: Operati
       );
 
       const [billingSync, supportSync] = await Promise.all([
-        syncPayloadToGAS(safeSheetPayload, { target: "billing", queryAction: "onboardClient", sheetTab: targetTab }),
+        syncPayloadToGAS(safeSheetPayload, { target: "billing", queryAction: "addNewClient", sheetTab: targetTab }),
         syncPayloadToGAS(
-          { action: "onboardClient", targetSheet: "Support Clients", ...safeSheetPayload },
+          stripFormulaColumns(
+            { ...safeSheetPayload, action: "onboardClient", targetSheet: "Support Clients" },
+            "Support Clients"
+          ),
           { target: "main", queryAction: "onboardClient", sheetTab: "Support Clients" }
         ),
       ]);
@@ -327,7 +332,7 @@ export function registerOperationsRoutes(app: express.Application, deps: Operati
         syncPayloadToGAS(
           stripFormulaColumns(
             {
-              action: "updateLifecycle",
+              action: "updateLifecycleStatus",
               targetSheet: targetTab,
               teId: teId || updatedRecord?.teId || "",
               clientName: clientName || updatedRecord?.clientName || "",
@@ -337,7 +342,7 @@ export function registerOperationsRoutes(app: express.Application, deps: Operati
             },
             targetTab
           ),
-          { target: "billing", queryAction: "updateLifecycle", sheetTab: targetTab }
+          { target: "billing", queryAction: "updateLifecycleStatus", sheetTab: targetTab }
         ),
         syncPayloadToGAS(
           {
@@ -380,7 +385,7 @@ export function registerOperationsRoutes(app: express.Application, deps: Operati
           { target: "billing", queryAction: "batchSyncBilling" }
         ),
         fetchFromGAS("getClients", "main"),
-        fetchFromGAS("getBilling", "billing"),
+        fetchFromGAS("getAllBillingData", "billing"),
       ]);
 
       if (pullBilling.success && Array.isArray(pullBilling.data?.billing) && pullBilling.data.billing.length > 0) {

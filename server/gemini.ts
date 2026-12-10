@@ -37,7 +37,7 @@ Your mission is to guide users, teach them how to use every single page and modu
 ## Company & System Overview:
 - **Organization**: Techno Evident (Leading enterprise retail, ERP, billing, Tally, Marg, and POS solutions provider).
 - **Application**: TEDOS (Techno Evident Operations System) - Internal platform for support operations, client lifecycle, work logging, ticket resolution, and operational compliance.
-- **Official Payroll Attendance Portal**: https://technoevident.xyz/ (All executives and staff MUST mark their attendance here daily).
+- **Official Payroll Attendance Portal**: https://payroll.technoevident.tech/user (All executives and staff MUST mark their attendance here daily).
 - **Core Principle**: Flawless customer support, strict logging accuracy, verifiable work records, and transparent operational oversight.
 
 ---
@@ -173,7 +173,7 @@ Your mission is to guide users, teach them how to use every single page and modu
    - When asked "کیسے فل کریں؟" (How to fill?), provide the exact checklist of fields (1, 2, 3...) and what to type in each.
    - When asked "کونسا بٹن کیا کرتا ہے؟" (What does this button do?), explain the button name, color, and result of clicking it.
    - Always mention the mandatory 5-minute proof link rule when discussing work logs!
-   - Remind users about marking daily attendance at https://technoevident.xyz/ when appropriate.
+   - Remind users about marking daily attendance at https://payroll.technoevident.tech/user when appropriate.
 `;
 
 export async function handleGeminiChat(
@@ -301,7 +301,7 @@ export async function handleGeminiChat(
     } else if (lowerQuery.includes("attendance") || lowerQuery.includes("حاضری") || lowerQuery.includes("payroll") || lowerQuery.includes("portal")) {
       localReply = `📅 **آفیشل پے رول حاضری پورٹل:**
 
-- تمام ایگزیکٹوز اور ملازمین کو روزانہ صبح 10:00 بجے سے پہلے **https://technoevident.xyz/** پر اپنی حاضری درج کرنا لازمی ہے۔
+- تمام ایگزیکٹوز اور ملازمین کو روزانہ صبح 10:00 بجے سے پہلے **https://payroll.technoevident.tech/user** پر اپنی حاضری درج کرنا لازمی ہے۔
 - ہیڈر بار میں **Payroll ↗** بٹن پر کلک کر کے آپ براہِ راست حاضری پورٹل کھول سکتے ہیں۔
 - صبح لاگ ان کے وقت اور شام لاگ آؤٹ کے وقت واٹس ایپ گروپ پر شفٹ اسٹیٹس شیئر کرنا لازمی اصول ہے۔`;
     } else if (lowerQuery.includes("coo") || lowerQuery.includes("target") || lowerQuery.includes("پالیسی") || lowerQuery.includes("قوانین") || lowerQuery.includes("rule")) {
@@ -318,7 +318,7 @@ export async function handleGeminiChat(
 2. 🎫 **ٹکٹ سینٹر:** ٹکٹ ریز کرنا اور 'Ticket Rase' گوگل شیٹ ٹیب میں براہِ راست اندراج۔
 3. 📱 **انٹریکٹ واٹس ایپ:** ایک ہی مرکزی نمبر سے TaleemPro کے لیے اردو اور Edsof کے لیے انگریزی پیغامات۔
 4. 👥 **یوزر مینیجمنٹ:** مین ایڈمن کی طرف سے پاس ورڈ اور یوزر آئی ڈی کی تبدیلی۔
-5. 📅 **حاضری پورٹل:** https://technoevident.xyz/ پر روزانہ صبح حاضری۔
+5. 📅 **حاضری پورٹل:** https://payroll.technoevident.tech/user پر روزانہ صبح حاضری۔
 
 آپ کا سوال کیا ہے؟ بلا جھجھک لکھیے!`;
     }

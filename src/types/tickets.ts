@@ -237,18 +237,31 @@ export interface Ticket {
 export interface OverServiceEntry {
   id: string;
   clientId: string;
+  teId?: string;
   clientName: string;
+  clientPhone?: string;
+  billingModel?: string;
   date: string;
   executiveName: string;
+  workflowStage?: import('./operations').OverServiceWorkflowStage;
   dltSms: string;
   dltEntityId?: string;
+  dltConfig?: import('./operations').DltSmsServiceConfig;
   paymentGateway: string;
   paymentMerchantId?: string;
+  paymentGatewayConfig?: import('./operations').PaymentGatewayServiceConfig;
   whatsappApi: string;
   whatsappWabaNumber?: string;
+  whatsappApiConfig?: import('./operations').WhatsappApiServiceConfig;
+  websiteConfig?: import('./operations').WebsiteHostingServiceConfig;
+  addonSoftwares?: import('./operations').AddonSoftwareModuleEntry[];
+  customAddonSoftwareName?: string;
+  activeSummaryBadge?: string;
   overServiceDetails: string;
   status: 'Active' | 'Pending' | 'In Progress' | 'Completed';
   remarks?: string;
+  updatedAt?: string;
+  sheetSynced?: boolean;
 }
 
 export interface TicketCreate extends Omit<Ticket, 'id' | 'history' | 'timeline' | 'workLogs' | 'followUps' | 'whatsappLogs' | 'trainingLogs' | 'attachments' | 'internalComments' | 'createdDate' | 'updatedDate'> {}

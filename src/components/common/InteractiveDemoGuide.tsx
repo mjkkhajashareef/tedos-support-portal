@@ -428,15 +428,15 @@ const PAGE_GUIDES: PageGuideData[] = [
     titleUrdu: 'پے رول و حاضری پورٹل (Payroll Portal)',
     titleEn: 'Official Payroll & Attendance Portal',
     badgeUrdu: 'بیرونی سرکاری لنک',
-    badgeEn: 'technoevident.xyz',
+    badgeEn: 'payroll.technoevident.tech',
     overviewUrdu: 'ٹیکنو ایویڈنٹ کا مرکزی پے رول اور بائیو میٹرک حاضری پورٹل۔ تمام ملازمین کے لیے روزانہ شفٹ شروع کرتے وقت اور ختم کرتے وقت اس پورٹل پر لاگ ان ہونا اور حاضری مارک کرنا لازمی ہے۔',
-    overviewEn: 'The central corporate attendance and payroll management portal at technoevident.xyz for daily clock-in and clock-out.',
+    overviewEn: 'The central corporate attendance and payroll management portal at https://payroll.technoevident.tech/user for daily clock-in and clock-out.',
     formFields: [
       {
         nameUrdu: 'سرکاری پورٹل لنک (URL)',
         nameEn: 'Direct Web Portal Link',
         required: true,
-        sampleValue: 'https://technoevident.xyz/',
+        sampleValue: 'https://payroll.technoevident.tech/user',
         instructionsUrdu: 'ہیڈر کے بٹن پر کلک کر کے پے رول پورٹل کھولیں اور اپنی حاضری درج کریں۔',
         instructionsEn: 'Click the link in the top bar to access the external payroll portal.'
       }
@@ -446,7 +446,7 @@ const PAGE_GUIDES: PageGuideData[] = [
       'مہینے میں 3 لیٹ انٹریز پر نصف دن کی تنخواہ میں کٹوتی کی جاتی ہے۔'
     ],
     criticalRulesEn: [
-      'Must clock in on technoevident.xyz by 10:00 AM daily.',
+      'Must clock in on https://payroll.technoevident.tech/user by 10:00 AM daily.',
       'Three late clock-ins within a month result in a half-day salary deduction.'
     ],
     geminiPrompt: 'پے رول پورٹل کیا ہے اور اس پر حاضری مارک کرنے کی کیا شرائط اور اوقات ہیں؟'
@@ -501,7 +501,11 @@ export const InteractiveDemoGuide: React.FC = () => {
   const handleJumpToPage = (moduleId: ModuleId | 'activation' | 'payroll') => {
     setDemoGuideOpen(false);
     if (moduleId === 'payroll') {
-      window.open('https://technoevident.xyz/', '_blank');
+      const link = document.createElement('a');
+      link.href = 'https://payroll.technoevident.tech/user';
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.click();
       return;
     }
     if (moduleId === 'activation') {

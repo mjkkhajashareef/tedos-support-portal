@@ -8,6 +8,7 @@ import { useApp } from '../../context/AppContext';
 import { Database, MessageSquare, RefreshCw, Settings, ShieldCheck } from 'lucide-react';
 import { SettingsRoleMatrixTab } from './settings/SettingsRoleMatrixTab';
 import { SettingsInteraktTab } from './settings/SettingsInteraktTab';
+import { GasScriptUpdaterPanel } from '../common/GasScriptUpdaterModal';
 import { FORBIDDEN_FORMULA_COLUMNS } from '../../config/sheetsContract';
 
 interface SettingsViewProps {
@@ -88,7 +89,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ id }) => {
             <div>
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">Dual Google Apps Script Formula-Safe Sync</h3>
               <p className="text-slate-500 dark:text-slate-400">
-                Synchronizes Master Client & Billing Script (V16.2) and Ultimate Support Control (V16.4) without touching ARRAYFORMULA columns.
+                Synchronizes Master Client & Billing Script (V16.5) and Ultimate Support Control (V16.5) without touching ARRAYFORMULA columns.
               </p>
             </div>
             <button
@@ -116,6 +117,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ id }) => {
               Last 2-Way Sync: {lastSyncedAt}
             </div>
           )}
+
+          <GasScriptUpdaterPanel isUrdu={isUrdu} />
         </div>
       )}
 

@@ -277,7 +277,7 @@ export const GeminiChatbotView: React.FC = () => {
 
             {/* Attendance quick portal */}
             <a
-              href="https://technoevident.xyz/"
+              href="https://payroll.technoevident.tech/user"
               target="_blank"
               rel="noopener noreferrer"
               className="px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 text-xs font-bold flex items-center gap-1.5 border border-emerald-400/30 transition-all shadow-sm"
