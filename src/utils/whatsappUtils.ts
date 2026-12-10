@@ -1,21 +1,22 @@
 /**
- * Utility functions for WhatsApp Web and Interakt WhatsApp Business API
- * Supporting:
- * - Interakt API integration (Single Central Business Number for all clients)
- * - TaleemPro (100% Urdu messages)
- * - Edsof (100% English messages, "Your Edsof")
- * - Philsof (Philsof Solutions branding)
- * - NO generic "TEDOS ERP v4.5"
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
  */
+
+import type { InteraktTemplateKey, InteraktTemplateMapping } from '../types';
 
 export type ClientSoftwareBrand = 'TALEEMPRO' | 'EDSOF' | 'PHILSOF';
 
 export interface InteraktConfig {
   enabled: boolean;
   apiKey: string;
+  hasApiKey?: boolean;
+  maskedApiKey?: string;
+  keySource?: 'env' | 'server' | 'none';
   senderNumber: string;
   companyDisplayName: string;
   defaultLanguageMode: 'auto' | 'ur' | 'en';
+  templates?: InteraktTemplateMapping[];
   lastTestedAt?: string | null;
   lastTestStatus?: 'idle' | 'success' | 'failed';
   lastTestMessage?: string;
@@ -24,20 +25,18 @@ export interface InteraktConfig {
 export const DEFAULT_INTERAKT_CONFIG: InteraktConfig = {
   enabled: true,
   apiKey: '',
-  senderNumber: '+92 300 0000000',
+  hasApiKey: false,
+  maskedApiKey: '',
+  keySource: 'none',
+  senderNumber: '+91 9063807153',
   companyDisplayName: 'Techno Evident / TaleemPro Official',
   defaultLanguageMode: 'auto',
+  templates: [],
   lastTestedAt: null,
   lastTestStatus: 'idle',
   lastTestMessage: ''
 };
 
-/**
- * Detect client brand from client profile:
- * - If department/plan/notes/name contains 'edsof' => EDSOF
- * - If contains 'philsof' => PHILSOF
- * - Default for school management in Pakistan => TALEEMPRO
- */
 export function detectClientBrand(client?: {
   name?: string;
   company?: string;
@@ -47,62 +46,53 @@ export function detectClientBrand(client?: {
 }): ClientSoftwareBrand {
   if (!client) return 'TALEEMPRO';
   const combined = `${client.department || ''} ${client.plan || ''} ${client.name || ''} ${client.company || ''} ${client.notes || ''}`.toLowerCase();
-
-  if (combined.includes('edsof') || combined.includes('ed-sof') || combined.includes('ed sof')) {
-    return 'EDSOF';
-  }
-  if (combined.includes('philsof') || combined.includes('phil-sof') || combined.includes('phil sof')) {
-    return 'PHILSOF';
-  }
+  if (combined.includes('edsof') || combined.includes('ed-sof') || combined.includes('ed sof')) return 'EDSOF';
+  if (combined.includes('philsof') || combined.includes('phil-sof') || combined.includes('phil sof')) return 'PHILSOF';
   return 'TALEEMPRO';
 }
 
 export function sanitizePhoneNumber(phone: string): string {
   if (!phone) return '';
   let cleaned = phone.replace(/[^\d+]/g, '');
-  
-  if (cleaned.startsWith('+')) {
-    cleaned = cleaned.substring(1);
+  if (cleaned.startsWith('+')) cleaned = cleaned.substring(1);
+
+  if (cleaned.startsWith('91') || cleaned.startsWith('92') || cleaned.startsWith('966')) {
+    return cleaned;
   }
-  
-  // Replace leading 0 with 92 (Pakistan)
-  if (cleaned.startsWith('0')) {
-    cleaned = '92' + cleaned.substring(1);
+  if (cleaned.startsWith('0') && cleaned.length === 11) {
+    const rest = cleaned.substring(1);
+    return (rest.startsWith('3') ? '92' : '91') + rest;
   }
-  
-  // 10 digits starting with 3 -> 92 + 3...
-  if (cleaned.length === 10 && cleaned.startsWith('3')) {
-    cleaned = '92' + cleaned;
+  if (cleaned.length === 10) {
+    return (cleaned.startsWith('3') ? '92' : '91') + cleaned;
   }
-  
-  return cleaned;
+  return cleaned.length > 6 ? `91${cleaned}` : cleaned;
 }
 
 export function formatInteraktPhone(rawPhone: string): { countryCode: string; phoneNumber: string; fullNumber: string } {
   const cleaned = sanitizePhoneNumber(rawPhone);
-  let countryCode = '+92';
-  let phoneNumber = cleaned;
-
   if (cleaned.startsWith('92')) {
-    countryCode = '+92';
-    phoneNumber = cleaned.substring(2);
-  } else if (cleaned.startsWith('91')) {
-    countryCode = '+91';
-    phoneNumber = cleaned.substring(2);
-  } else if (cleaned.startsWith('966')) {
-    countryCode = '+966';
-    phoneNumber = cleaned.substring(3);
+    return { countryCode: '+92', phoneNumber: cleaned.substring(2), fullNumber: `+${cleaned}` };
   }
-
-  return {
-    countryCode,
-    phoneNumber,
-    fullNumber: countryCode + phoneNumber
-  };
+  if (cleaned.startsWith('966')) {
+    return { countryCode: '+966', phoneNumber: cleaned.substring(3), fullNumber: `+${cleaned}` };
+  }
+  if (cleaned.startsWith('91')) {
+    return { countryCode: '+91', phoneNumber: cleaned.substring(2), fullNumber: `+${cleaned}` };
+  }
+  return { countryCode: '+91', phoneNumber: cleaned, fullNumber: `+91${cleaned}` };
 }
 
 export function normalizeIndianPhone(phone?: string): string {
   return sanitizePhoneNumber(phone || '');
+}
+
+export function buildWaMeUrl(phone?: string, message?: string): string {
+  const cleanPhone = sanitizePhoneNumber(phone || '');
+  const encodedText = encodeURIComponent((message || '').trim());
+  return cleanPhone
+    ? `https://wa.me/${cleanPhone}?text=${encodedText}`
+    : `https://wa.me/?text=${encodedText}`;
 }
 
 export interface BrandedMessageOptions {
@@ -114,30 +104,23 @@ export interface BrandedMessageOptions {
     phone?: string;
     googleMapLink?: string;
   };
-  type: 
-    | 'review_link_only' 
-    | 'review_with_feedback' 
-    | 'support_followup' 
-    | 'ticket_alert' 
+  type:
+    | 'review_link_only'
+    | 'review_with_feedback'
+    | 'support_followup'
+    | 'ticket_alert'
     | 'letterpad'
     | 'training_scheduled'
     | 'backup_verified'
     | 'quick_checkin';
   executiveName?: string;
   customNotes?: string;
-  pagesUsed?: string; // e.g. "Fee Collection, Student Admission, Accounts"
+  pagesUsed?: string;
   ticketInfo?: { id: string; status: string; issue: string };
   mapUrl?: string;
   forceLanguage?: 'ur' | 'en';
 }
 
-/**
- * Builds branded WhatsApp messages:
- * - TaleemPro => 100% Pure Urdu
- * - Edsof => 100% Pure English (Your Edsof)
- * - Philsof => Philsof Branding
- * - NEVER mentions "TEDOS ERP v4.5"
- */
 export function buildBrandedWhatsAppMessage(options: BrandedMessageOptions): string {
   const brand = detectClientBrand(options.client);
   const clientName = options.client?.company || options.client?.name || (brand === 'TALEEMPRO' ? 'محترم کلائنٹ' : 'Valued Client');
@@ -146,219 +129,87 @@ export function buildBrandedWhatsAppMessage(options: BrandedMessageOptions): str
   const pagesUr = options.pagesUsed || 'فیس، داخلہ، حاضری و اکاؤنٹس ماڈیولز';
   const pagesEn = options.pagesUsed || 'Fee, Admissions, Attendance & Accounts Modules';
 
-  // 1. TaleemPro (Pure Urdu)
   if (brand === 'TALEEMPRO' && options.forceLanguage !== 'en') {
     switch (options.type) {
       case 'review_link_only':
-        return `السلام علیکم ورحمۃ اللہ، محترم ${clientName}!
-تعلیم پرو (TaleemPro) کسٹمر سپورٹ ٹیم سے رابطہ کرنے کا شکریہ۔
-برائے مہربانی ہمارے گوگل میپ پر اپنا قیمتی ریویو اور فیڈبیک ضرور شیئر فرمائیں:
-🌐 ریویو لنک: ${mapLink}
-آپ کے تعاون اور اعتماد کے لیے ہم تہہ دل سے شکر گزار ہیں!
-— تعلیم پرو کسٹمر سپورٹ ٹیم (${exec})`;
-
+        return `السلام علیکم ورحمۃ اللہ، محترم ${clientName}!\nتعلیم پرو (TaleemPro) کسٹمر سپورٹ ٹیم سے رابطہ کرنے کا شکریہ۔\nبرائے مہربانی ہمارے گوگل میپ پر اپنا قیمتی ریویو اور فیڈبیک ضرور شیئر فرمائیں:\n🌐 ریویو لنک: ${mapLink}\n— تعلیم پرو کسٹمر سپورٹ ٹیم (${exec})`;
       case 'review_with_feedback':
-        return `السلام علیکم ورحمۃ اللہ، محترم ${clientName}!
-امید ہے آپ بخیریت ہوں گے۔ آپ نے تعلیم پرو سافٹ ویئر کے ماڈیولز (${pagesUr}) کا جائزہ لیا اور کسٹمر سپورٹ حاصل کی۔
-اگر آپ ہماری خدمات سے مطمئن ہیں تو برائے مہربانی یہ ریویو گوگل میپ پر پوسٹ فرما دیں:
-⭐⭐⭐⭐⭐
-"تعلیم پرو اسکول مینجمنٹ سافٹ ویئر اور ان کی کسٹمر سپورٹ ٹیم بہت شاندار ہے۔ ہمارے تمام مسائل اور سوالات کا فوری حل فراہم کیا گیا!"
-🌐 گوگل میپ ریویو لنک: ${mapLink}
-— تعلیم پرو کسٹمر سپورٹ ٹیم`;
-
+        return `السلام علیکم ورحمۃ اللہ، محترم ${clientName}!\nآپ نے تعلیم پرو سافٹ ویئر (${pagesUr}) پر کسٹمر سپورٹ حاصل کی۔ برائے مہربانی یہ ریویو گوگل میپ پر پوسٹ فرما دیں:\n⭐⭐⭐⭐⭐\n"تعلیم پرو اسکول مینجمنٹ سافٹ ویئر اور ان کی کسٹمر سپورٹ ٹیم بہت شاندار ہے۔"\n🌐 گوگل میپ ریویو لنک: ${mapLink}\n— تعلیم پرو کسٹمر سپورٹ ٹیم`;
       case 'ticket_alert':
-        return `السلام علیکم، محترم ${clientName}!
-تعلیم پرو (TaleemPro) سپورٹ پورٹل پر آپ کا ٹکٹ #${options.ticketInfo?.id || ''} درج کر لیا گیا ہے۔
-📋 عنوان / مسئلہ: ${options.ticketInfo?.issue || options.customNotes || 'تکنیکی معاونت'}
-📌 اسٹیٹس: ${options.ticketInfo?.status || 'زیرِ کارروائی (In Progress)'}
-ہماری ٹیکنیکل ٹیم اس کو ترجیحی بنیاد پر حل کر رہی ہے۔
-— تعلیم پرو کسٹمر کیئر`;
-
+        return `السلام علیکم، محترم ${clientName}!\nتعلیم پرو (TaleemPro) سپورٹ پورٹل پر آپ کا ٹکٹ #${options.ticketInfo?.id || ''} درج کر لیا گیا ہے۔\n📋 مسئلہ: ${options.ticketInfo?.issue || options.customNotes || 'تکنیکی معاونت'}\n📌 اسٹیٹس: ${options.ticketInfo?.status || 'زیرِ کارروائی'}\n— تعلیم پرو کسٹمر کیئر`;
       case 'training_scheduled':
-        return `السلام علیکم ورحمۃ اللہ، محترم ${clientName}!
-تعلیم پرو (TaleemPro) اسکول مینجمنٹ سافٹ ویئر کے لیے آپ کا اسٹاف ٹریننگ سیشن آج گوگل میٹ کے ذریعے شیڈول ہے۔
-برائے مہربانی اپنے متعلقہ اسٹاف کے ہمراہ وقت پر تشریف لائیں۔
-تفصیلات / موضوع: ${options.customNotes || 'نئے فیچرز اور فیس و داخلہ ٹریننگ'}
-— تعلیم پرو ٹریننگ ڈیپارٹمنٹ (${exec})`;
-
+        return `السلام علیکم ورحمۃ اللہ، محترم ${clientName}!\nتعلیم پرو (TaleemPro) کے لیے آپ کا اسٹاف ٹریننگ سیشن آج گوگل میٹ کے ذریعے شیڈول ہے۔\nموضوع: ${options.customNotes || 'نئے فیچرز اور فیس و داخلہ ٹریننگ'}\n— تعلیم پرو ٹریننگ ڈیپارٹمنٹ (${exec})`;
       case 'backup_verified':
-        return `السلام علیکم ورحمۃ اللہ، محترم ${clientName}!
-تعلیم پرو (TaleemPro) سپورٹ ٹیم کی جانب سے اطلاع دی جاتی ہے کہ آپ کے اسکول سافٹ ویئر کا یومیہ کلاؤڈ بیک اپ اور ڈیٹا کی صحت کامیابی سے تصدیق کر لی گئی ہے۔ تمام ماڈیولز محفوظ اور درست فعال ہیں۔
-— تعلیم پرو ٹیکنیکل آپریشنز`;
-
+        return `السلام علیکم ورحمۃ اللہ، محترم ${clientName}!\nتعلیم پرو سپورٹ ٹیم کی جانب سے اطلاع دی جاتی ہے کہ آپ کے سافٹ ویئر کا یومیہ کلاؤڈ بیک اپ کامیابی سے تصدیق کر لیا گیا ہے۔\n— تعلیم پرو ٹیکنیکل آپریشنز`;
       case 'letterpad':
-        return `بخدمت جناب ایڈمنسٹریٹر، ${clientName}
-عنوان: تعلیم پرو (TaleemPro) تکنیکی معائنہ و سروس رپورٹ
-السلام علیکم ورحمۃ اللہ!
-آپ کے ادارے میں تعلیم پرو اسکول مینجمنٹ سافٹ ویئر کی کارکردگی اور ڈیٹا کا تکنیکی معائنہ مکمل کر لیا گیا ہے۔
-خلاصہ: ${options.customNotes || 'سسٹم معمول کے مطابق مکمل فعال اور محفوظ ہے۔'}
-کسی بھی مزید رہنمائی یا ٹریننگ کے لیے ہم ہر وقت حاضر ہیں۔
-— مخلص: تعلیم پرو کسٹمر سروس ڈیپارٹمنٹ`;
-
+        return `بخدمت جناب ایڈمنسٹریٹر، ${clientName}\nعنوان: تعلیم پرو تکنیکی معائنہ و سروس رپورٹ\nخلاصہ: ${options.customNotes || 'سسٹم معمول کے مطابق مکمل فعال اور محفوظ ہے۔'}\n— تعلیم پرو کسٹمر سروس ڈیپارٹمنٹ`;
       case 'quick_checkin':
       case 'support_followup':
       default:
-        return `السلام علیکم ورحمۃ اللہ، محترم ${clientName}!
-امید ہے آپ بخیریت ہوں گے۔ تعلیم پرو (TaleemPro) سپورٹ ٹیم کی جانب سے یہ فالو اپ رابطہ ہے۔
-کیا سافٹ ویئر میں تمام امور، فیس کلیکشن اور حاضری کے ماڈیولز بالکل درست چل رہے ہیں؟
-اگر کسی بھی ماڈیول میں ٹریننگ یا معاونت درکار ہو تو مطلع فرمائیں۔
-— تعلیم پرو کسٹمر سپورٹ ٹیم (${exec})`;
+        return `السلام علیکم ورحمۃ اللہ، محترم ${clientName}!\nتعلیم پرو سپورٹ ٹیم کی جانب سے یہ فالو اپ رابطہ ہے۔ کیا سافٹ ویئر میں تمام امور درست چل رہے ہیں؟\n— تعلیم پرو کسٹمر سپورٹ ٹیم (${exec})`;
     }
   }
 
-  // 2. Edsof (Pure English - "Your Edsof")
   if (brand === 'EDSOF' || options.forceLanguage === 'en') {
     switch (options.type) {
       case 'review_link_only':
-        return `Hello ${clientName}!
-Thank you for connecting with your Edsof Support Team.
-Could you please take 30 seconds to share your valuable rating and review on our Google Maps profile?
-🌐 Review Link: ${mapLink}
-We sincerely appreciate your partnership and trust in Edsof!
-— Your Edsof Customer Support Team (${exec})`;
-
+        return `Hello ${clientName}!\nThank you for connecting with your Edsof Support Team. Share your feedback on Google Maps:\n🌐 Review Link: ${mapLink}\n— Your Edsof Customer Support Team (${exec})`;
       case 'review_with_feedback':
-        return `Hello ${clientName}!
-Thank you for using Edsof software solutions (${pagesEn}). If you are satisfied with our technical assistance, here is a quick draft you can share on Google:
-⭐⭐⭐⭐⭐
-"Edsof software solutions and their support team provide outstanding assistance. Fast response times and dependable features!"
-🌐 Google Map Link: ${mapLink}
-— Your Edsof Support Team`;
-
+        return `Hello ${clientName}!\nThank you for using Edsof (${pagesEn}). Here is a quick draft you can share on Google:\n⭐⭐⭐⭐⭐\n"Edsof software solutions and support team provide outstanding assistance."\n🌐 Link: ${mapLink}\n— Your Edsof Support Team`;
       case 'ticket_alert':
-        return `Dear ${clientName},
-Your support ticket #${options.ticketInfo?.id || ''} has been registered with your Edsof Support Desk.
-Subject / Issue: ${options.ticketInfo?.issue || options.customNotes || 'Technical Assistance'}
-Status: ${options.ticketInfo?.status || 'In Progress'}
-Our senior engineering team is resolving this with high priority.
-— Your Edsof Customer Care`;
-
+        return `Dear ${clientName},\nSupport ticket #${options.ticketInfo?.id || ''} is registered.\nSubject: ${options.ticketInfo?.issue || options.customNotes || 'Technical Assistance'}\nStatus: ${options.ticketInfo?.status || 'In Progress'}\n— Your Edsof Customer Care`;
       case 'training_scheduled':
-        return `Hello ${clientName}!
-Your staff training session for Edsof is scheduled for today via Google Meet.
-Topic: ${options.customNotes || 'Core Modules & Operations Training'}
-Please join with your team at the scheduled time.
-— Your Edsof Training Team (${exec})`;
-
+        return `Hello ${clientName}!\nYour Edsof staff training session is scheduled for today via Google Meet.\nTopic: ${options.customNotes || 'Core Modules Training'}\n— Your Edsof Training Team (${exec})`;
       case 'backup_verified':
-        return `Hello ${clientName}!
-Your Edsof Support Team here. We have verified your daily cloud backup and system database health status. Everything is running smoothly and fully secured.
-— Your Edsof Technical Operations`;
-
+        return `Hello ${clientName}!\nWe have verified your daily cloud backup and system database health status.\n— Your Edsof Technical Operations`;
       case 'letterpad':
-        return `OFFICIAL SERVICE REPORT — EDSOF SOLUTIONS
-To: The Management, ${clientName}
-Subject: Technical Support & Software Operations Summary
-We have inspected and verified your Edsof system operations.
-Summary: ${options.customNotes || 'All operational modules verified and functioning properly.'}
-For further queries, please reach out to your assigned account executive.
-— Your Edsof Customer Success Team`;
-
+        return `OFFICIAL SERVICE REPORT — EDSOF SOLUTIONS\nTo: ${clientName}\nSummary: ${options.customNotes || 'All operational modules verified and functioning properly.'}\n— Your Edsof Customer Success Team`;
       case 'quick_checkin':
       case 'support_followup':
       default:
-        return `Hello ${clientName}!
-This is a follow-up check-in from your Edsof Support Team.
-Is everything running smoothly with your system today? Please let us know if you require any assistance, reports, or staff training.
-— Your Edsof Support Team (${exec})`;
+        return `Hello ${clientName}!\nFollow-up check-in from your Edsof Support Team. Let us know if you need any assistance or training.\n— Your Edsof Support Team (${exec})`;
     }
   }
 
-  // 3. Philsof (Philsof Branding)
   switch (options.type) {
     case 'review_link_only':
-      return `Hello ${clientName}!
-Thank you for using Philsof Enterprise Software.
-We would truly appreciate your rating and feedback on our Google profile:
-🌐 Google Map Link: ${mapLink}
-Thank you for choosing Philsof!
-— Philsof Technical Support (${exec})`;
-
+      return `Hello ${clientName}!\nThank you for using Philsof Enterprise Software.\n🌐 Google Map Link: ${mapLink}\n— Philsof Technical Support (${exec})`;
     case 'review_with_feedback':
-      return `Hello ${clientName}!
-Thank you for reviewing your Philsof system operations (${pagesEn}). Here is a draft review for your convenience:
-⭐⭐⭐⭐⭐
-"Philsof software and customer support are highly dependable. Outstanding service and user-friendly modules!"
-🌐 Review Link: ${mapLink}
-— Philsof Software Support`;
-
+      return `Hello ${clientName}!\nReview draft for Philsof (${pagesEn}):\n"Philsof software and support are highly dependable."\n🌐 Link: ${mapLink}\n— Philsof Software Support`;
     case 'ticket_alert':
-      return `Dear ${clientName},
-Philsof Ticket #${options.ticketInfo?.id || ''} is currently ${options.ticketInfo?.status || 'In Progress'}.
-Issue: ${options.ticketInfo?.issue || options.customNotes || 'System Support'}
-— Philsof Client Desk`;
-
+      return `Dear ${clientName},\nPhilsof Ticket #${options.ticketInfo?.id || ''} is ${options.ticketInfo?.status || 'In Progress'}.\nIssue: ${options.ticketInfo?.issue || options.customNotes || 'System Support'}\n— Philsof Client Desk`;
     case 'training_scheduled':
-      return `Hello ${clientName}!
-Your staff training session for Philsof Enterprise Software is scheduled for today via Google Meet.
-— Philsof Training Team`;
-
+      return `Hello ${clientName}!\nPhilsof Enterprise Software staff training is scheduled today via Google Meet.\n— Philsof Training Team`;
     case 'backup_verified':
-      return `Hello ${clientName}!
-Philsof Operations here. We have verified your daily cloud backup and system database health status.
-— Philsof Technical Operations`;
-
+      return `Hello ${clientName}!\nPhilsof Operations verified your daily cloud backup and database health.\n— Philsof Technical Operations`;
     case 'letterpad':
-      return `OFFICIAL MEMORANDUM — PHILSOF SOFTWARE
-To: ${clientName}
-Subject: Philsof Enterprise System Operations Check
-Summary: ${options.customNotes || 'All modules inspected and functioning as designed.'}
-— Philsof Technical Department`;
-
+      return `OFFICIAL MEMORANDUM — PHILSOF SOFTWARE\nTo: ${clientName}\nSummary: ${options.customNotes || 'All modules inspected and functioning properly.'}\n— Philsof Technical Department`;
     case 'quick_checkin':
     case 'support_followup':
     default:
-      return `Hello ${clientName}!
-This is a routine follow-up from Philsof Support Team.
-Please let us know if you need any assistance with billing, reports, or operations.
-— Philsof Support Desk (${exec})`;
+      return `Hello ${clientName}!\nRoutine follow-up from Philsof Support Team. Let us know if you need any assistance.\n— Philsof Support Desk (${exec})`;
   }
 }
 
-/**
- * Open direct WhatsApp Web (fallback or personal direct chat)
- */
-export function openWhatsAppChat(
-  phoneOrOptions: string | { phone?: string; message?: string },
-  textArg?: string
-): boolean {
-  let phone = '';
-  let text = '';
-
-  if (typeof phoneOrOptions === 'object' && phoneOrOptions !== null) {
-    phone = phoneOrOptions.phone || '';
-    text = phoneOrOptions.message || '';
-  } else if (typeof phoneOrOptions === 'string') {
-    phone = phoneOrOptions;
-    text = textArg || '';
+export function triggerNonBlockingWhatsAppLink(phone?: string, message?: string): string {
+  const url = buildWaMeUrl(phone, message);
+  if (typeof document !== 'undefined') {
+    const a = document.createElement('a');
+    a.href = url;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
   }
-
-  const cleanPhone = sanitizePhoneNumber(phone);
-  const encodedText = encodeURIComponent(text.trim());
-  
-  let url = '';
-  if (cleanPhone) {
-    url = `https://wa.me/${cleanPhone}?text=${encodedText}`;
-  } else {
-    url = `https://wa.me/?text=${encodedText}`;
-  }
-  
-  try {
-    const newWindow = window.open(url, '_blank', 'noopener,noreferrer');
-    return !!newWindow;
-  } catch (err) {
-    console.warn('Failed to open WhatsApp window:', err);
-    return false;
-  }
+  return url;
 }
 
-// ---------------------------------------------------------------------------
-// Interakt WhatsApp Business API Client Helpers
-// ---------------------------------------------------------------------------
+export function openWhatsAppChat(options: { phone?: string; message?: string }): string {
+  return triggerNonBlockingWhatsAppLink(options?.phone, options?.message);
+}
 
-/**
- * Fetch Interakt API configuration from server
- */
 export async function fetchInteraktConfig(): Promise<InteraktConfig> {
   try {
     const res = await fetch('/api/interakt/config');
@@ -370,20 +221,15 @@ export async function fetchInteraktConfig(): Promise<InteraktConfig> {
       }
     }
   } catch (err) {
-    console.warn('Failed to fetch Interakt config from server, checking local cache:', err);
+    console.warn('Failed to fetch Interakt config:', err);
   }
-
   try {
     const cached = localStorage.getItem('TEDOS_INTERAKT_CONFIG');
     if (cached) return JSON.parse(cached);
   } catch {}
-
   return DEFAULT_INTERAKT_CONFIG;
 }
 
-/**
- * Save Interakt API configuration to server & local cache
- */
 export async function saveInteraktConfig(incoming: Partial<InteraktConfig>): Promise<InteraktConfig> {
   try {
     const res = await fetch('/api/interakt/config', {
@@ -399,17 +245,13 @@ export async function saveInteraktConfig(incoming: Partial<InteraktConfig>): Pro
       }
     }
   } catch (err) {
-    console.warn('Failed to save Interakt config to server:', err);
+    console.warn('Failed to save Interakt config:', err);
   }
-
-  const merged = { ...DEFAULT_INTERAKT_CONFIG, ...incoming };
+  const merged = { ...DEFAULT_INTERAKT_CONFIG, ...incoming, apiKey: '' };
   localStorage.setItem('TEDOS_INTERAKT_CONFIG', JSON.stringify(merged));
   return merged;
 }
 
-/**
- * Test Interakt connection with API Key
- */
 export async function testInteraktConnection(
   apiKey: string,
   testPhone?: string
@@ -420,13 +262,9 @@ export async function testInteraktConnection(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ apiKey, testPhone })
     });
-    const data = await res.json();
-    return data;
+    return await res.json();
   } catch (err: any) {
-    return {
-      success: false,
-      message: err?.message || 'Network error while testing Interakt API connection.'
-    };
+    return { success: false, message: err?.message || 'Network error testing Interakt API.' };
   }
 }
 
@@ -435,12 +273,15 @@ export interface InteraktSendParams {
   message: string;
   clientName?: string;
   clientBrand?: ClientSoftwareBrand;
+  templateKey?: InteraktTemplateKey;
   templateName?: string;
   templateValues?: string[];
+  languageCode?: string;
 }
 
 export interface InteraktSendResult {
   success: boolean;
+  simulated?: boolean;
   messageId?: string;
   senderNumber?: string;
   channel?: 'INTERAKT_CENTRAL_WABA' | 'FALLBACK_WHATSAPP_WEB';
@@ -449,24 +290,22 @@ export interface InteraktSendResult {
   error?: string;
 }
 
-/**
- * Dispatch message via Interakt Central Number API
- */
 export async function sendInteraktMessage(params: InteraktSendParams): Promise<InteraktSendResult> {
+  const fallbackUrl = buildWaMeUrl(params.phoneNumber, params.message);
   try {
-    const res = await fetch('/api/interakt/send', {
+    const res = await fetch('/api/whatsapp/send', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(params)
     });
     const data = await res.json();
-    return data;
+    return { ...data, fallbackUrl: data.fallbackUrl || fallbackUrl };
   } catch (err: any) {
-    const cleanDigits = sanitizePhoneNumber(params.phoneNumber);
     return {
       success: false,
+      channel: 'FALLBACK_WHATSAPP_WEB',
       error: err?.message || 'Failed to dispatch via Interakt API',
-      fallbackUrl: `https://wa.me/${cleanDigits}?text=${encodeURIComponent(params.message)}`
+      fallbackUrl
     };
   }
 }

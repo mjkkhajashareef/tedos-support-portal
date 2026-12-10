@@ -6,6 +6,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { FollowUpTracker, SupportClient, User } from '../../../types';
 import { getLocalDateOffsetString } from '../../../utils/helpers';
+import { useApp } from '../../../context/AppContext';
 import { Phone, MessageSquare, CalendarClock, X, UserCheck } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
@@ -59,6 +60,7 @@ export const FollowUpOutreachDrawer: React.FC<FollowUpOutreachDrawerProps> = ({
   updateClientStatus,
   onActionSuccess
 }) => {
+  const { addClientInteraction } = useApp();
   const [callOutcome, setCallOutcome] = useState('Answered & Resolved');
   const [updatedClientHealth, setUpdatedClientHealth] = useState<'Critical' | 'Warning' | 'Active' | 'Inactive'>('Active');
   const [callRemarks, setCallRemarks] = useState('');
@@ -89,9 +91,26 @@ export const FollowUpOutreachDrawer: React.FC<FollowUpOutreachDrawerProps> = ({
     const template = WHATSAPP_TEMPLATES.find(t => t.id === selectedTemplateId) || WHATSAPP_TEMPLATES[0];
     return template.text(
       activeOutreachFollowUp.clientName,
-      activeOutreachFollowUp.executiveName || currentUser?.name || 'Rahul Sharma'
+      activeOutreachFollowUp.executiveName || currentUser?.name || 'Support Executive'
     );
   }, [selectedTemplateId, activeOutreachFollowUp, currentUser]);
+
+  const logInteraction = (workType: string, outcomeStatus: string, detailedSummary: string, channel: 'Call' | 'WhatsApp', nextFollowUpDate?: string) => {
+    if (!activeOutreachFollowUp) return;
+    const matched = clients.find(c => c.id === activeOutreachFollowUp.clientId);
+    void addClientInteraction({
+      clientId: activeOutreachFollowUp.clientId,
+      teId: matched?.teId || activeOutreachFollowUp.clientId,
+      clientName: activeOutreachFollowUp.clientName,
+      executiveName: currentUser?.name || activeOutreachFollowUp.executiveName || 'Support Executive',
+      executiveRole: currentUser?.role || 'Support Executive',
+      workType,
+      outcomeStatus,
+      nextFollowUpDate,
+      detailedSummary,
+      channel
+    }).catch(() => {});
+  };
 
   const handleLogCall = () => {
     if (!activeOutreachFollowUp) return;
@@ -100,12 +119,9 @@ export const FollowUpOutreachDrawer: React.FC<FollowUpOutreachDrawerProps> = ({
     const finalStatus: 'Completed' | 'Rescheduled' = isRescheduled ? 'Rescheduled' : 'Completed';
     const outreachRemarks = `[Call Outcome: ${callOutcome}] ${callRemarks || 'No addition comments entered'}.`;
 
-    updateFollowUp(activeOutreachFollowUp.id, {
-      status: finalStatus,
-      remarks: outreachRemarks,
-      lastContactDate: todayStr
-    });
+    updateFollowUp(activeOutreachFollowUp.id, { status: finalStatus, remarks: outreachRemarks, lastContactDate: todayStr });
     updateClientStatus(activeOutreachFollowUp.clientId, updatedClientHealth);
+    logInteraction('Follow-up Call', callOutcome, outreachRemarks, 'Call', finalStatus === 'Rescheduled' ? getLocalDateOffsetString(1) : undefined);
 
     if (finalStatus === 'Rescheduled') {
       addFollowUp({
@@ -125,7 +141,6 @@ export const FollowUpOutreachDrawer: React.FC<FollowUpOutreachDrawerProps> = ({
     } else {
       onActionSuccess('Call logged! Outreach marked as Completed and Client Health updated.');
     }
-
     setCallRemarks('');
     onClose();
   };
@@ -133,11 +148,9 @@ export const FollowUpOutreachDrawer: React.FC<FollowUpOutreachDrawerProps> = ({
   const handleSendWhatsApp = () => {
     if (!activeOutreachFollowUp) return;
     navigator.clipboard.writeText(activeTemplateText);
-    updateFollowUp(activeOutreachFollowUp.id, {
-      status: 'Completed',
-      remarks: `[WhatsApp Sent - Template: ${selectedTemplateId}] ${whatsappRemarks || 'Sent template outreach message.'}.`,
-      lastContactDate: todayStr
-    });
+    const waSummary = `[WhatsApp Sent - Template: ${selectedTemplateId}] ${whatsappRemarks || 'Sent template outreach message.'}.`;
+    updateFollowUp(activeOutreachFollowUp.id, { status: 'Completed', remarks: waSummary, lastContactDate: todayStr });
+    logInteraction('WhatsApp Outreach', 'Sent', waSummary, 'WhatsApp');
     onActionSuccess('WhatsApp message copied to clipboard! Marked outreach activity as Completed.');
     setWhatsappRemarks('');
     onClose();
@@ -146,11 +159,8 @@ export const FollowUpOutreachDrawer: React.FC<FollowUpOutreachDrawerProps> = ({
   const handleRescheduleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeOutreachFollowUp || !rescheduleDate) return;
-
-    updateFollowUp(activeOutreachFollowUp.id, {
-      status: 'Rescheduled',
-      remarks: `Rescheduled to ${rescheduleDate} ${rescheduleTime}. Reason: ${rescheduleRemarks || 'Operational reschedule.'}`
-    });
+    const reschedSummary = `Rescheduled to ${rescheduleDate} ${rescheduleTime}. Reason: ${rescheduleRemarks || 'Operational reschedule.'}`;
+    updateFollowUp(activeOutreachFollowUp.id, { status: 'Rescheduled', remarks: reschedSummary });
     addFollowUp({
       clientId: activeOutreachFollowUp.clientId,
       clientName: activeOutreachFollowUp.clientName,
@@ -164,6 +174,7 @@ export const FollowUpOutreachDrawer: React.FC<FollowUpOutreachDrawerProps> = ({
       status: 'Pending',
       syncStatus: 'Synchronized'
     });
+    logInteraction('Follow-up Reschedule', 'Callback Scheduled', reschedSummary, 'Call', rescheduleDate);
     onActionSuccess(`Outreach successfully rescheduled. New callback planned for ${rescheduleDate}!`);
     setRescheduleRemarks('');
     onClose();

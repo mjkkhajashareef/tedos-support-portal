@@ -89,6 +89,52 @@ function doGet(e) {
     }
   }
 
+  // 3. Formula-safe read fast-path for getBilling across Billing tabs
+  if (action === "getBilling") {
+    try {
+      var ss = SpreadsheetApp.getActiveSpreadsheet();
+      var tabs = [
+        { name: "Plan Based Client's", model: "Plan Based", status: "Active" },
+        { name: "Per Student Client's", model: "Per Student", status: "Active" },
+        { name: "Trial Clients", model: "Trial", status: "Trial" },
+        { name: "Hold Client's", model: "Plan Based", status: "Hold / Suspended" },
+        { name: "Removed Clients", model: "Plan Based", status: "Deactivated" }
+      ];
+      var billing = [];
+      for (var tb = 0; tb < tabs.length; tb++) {
+        var bSheet = ss.getSheetByName(tabs[tb].name);
+        if (!bSheet) continue;
+        var rows = bSheet.getDataRange().getValues();
+        for (var r = 1; r < rows.length; r++) {
+          var row = rows[r];
+          if (!row[0] && !row[1]) continue;
+          billing.push({
+            teId: String(row[0] || "").trim(),
+            clientName: String(row[1] || "").trim(),
+            clientPhone: String(row[2] || "").trim(),
+            plan: String(row[4] || "Basic").trim(),
+            billingModel: tabs[tb].model,
+            operationsStatus: tabs[tb].status,
+            studentCount: Number(row[5]) || 0,
+            setupAmount: Number(row[6]) || 0,
+            setupPaid: Number(row[7]) || 0,
+            amcAmount: Number(row[8]) || 0,
+            totalOutstanding: Number(row[13]) || 0,
+            softwareUrl: String(row[10] || "").trim(),
+            assignedExecutive: String(row[3] || "").trim()
+          });
+        }
+      }
+      return ContentService.createTextOutput(JSON.stringify({
+        success: true,
+        count: billing.length,
+        billing: billing
+      })).setMimeType(ContentService.MimeType.JSON);
+    } catch (bilErr) {
+      Logger.log("Fast-path getBilling error: " + bilErr.message);
+    }
+  }
+
   var resolvedPath = e && e.pathInfo
     ? "/" + e.pathInfo
     : ((e && e.parameter && e.parameter.path) ? String(e.parameter.path) : "/");
@@ -144,20 +190,9 @@ function doPost(e) {
       if (!sheet) {
         sheet = ss.insertSheet(sheetName);
         sheet.appendRow([
-          "Timestamp",
-          "Ticket ID",
-          "Client Name",
-          "Client TE ID",
-          "Issue Category",
-          "Issue Description",
-          "Priority",
-          "Status",
-          "Raised By",
-          "Assigned To",
-          "Attachment / Proof Link",
-          "Resolution Summary",
-          "Updated Date",
-          "Ultimate Response 1"
+          "Timestamp", "Ticket ID", "Client Name", "Client TE ID", "Issue Category",
+          "Issue Description", "Priority", "Status", "Raised By", "Assigned To",
+          "Attachment / Proof Link", "Resolution Summary", "Updated Date", "Ultimate Response 1"
         ]);
         sheet.setFrozenRows(1);
       }
@@ -194,20 +229,8 @@ function doPost(e) {
         sheet.getRange(foundRow, 14).setValue(response1);
       } else {
         sheet.appendRow([
-          timestamp,
-          ticketId,
-          clientName,
-          teId,
-          category,
-          description,
-          priority,
-          status,
-          raisedBy,
-          assignedTo,
-          attachment,
-          resolution,
-          updatedDate,
-          response1
+          timestamp, ticketId, clientName, teId, category, description, priority,
+          status, raisedBy, assignedTo, attachment, resolution, updatedDate, response1
         ]);
       }
 
@@ -299,32 +322,87 @@ function doPost(e) {
         })).setMimeType(ContentService.MimeType.JSON);
       }
 
-      if (actionData.action === "addWorkLog") {
-        var newRow = [
-          actionData.id || "LOG-" + Date.now(),
+      if (actionData.action === "addWorkLog" || actionData.action === "addInteraction") {
+        var isInteraction = actionData.action === "addInteraction";
+        var targetLogSheet = isInteraction
+          ? (ss.getSheetByName("Daily Work Log") || ss.getSheetByName("Follow_Up_Tracker") || sheet)
+          : sheet;
+        targetLogSheet.appendRow([
+          actionData.id || (isInteraction ? "INT-" : "LOG-") + Date.now(),
           actionData.teId || "",
           actionData.clientName || "",
           actionData.date || new Date().toISOString().split("T")[0],
           actionData.startTime || "",
           actionData.endTime || "",
           actionData.duration || "00:15:00",
-          actionData.issueCategory || "",
+          actionData.issueCategory || actionData.workType || "",
           actionData.workType || "",
           actionData.summary || "",
           actionData.proofLink || "",
           actionData.status || "Completed",
-          actionData.clientSatisfactionKpi || "Satisfied",
+          actionData.clientSatisfactionKpi || actionData.softwareUsage || "Active",
           actionData.nextFollowUpDate || "",
-          actionData.supportName || ""
-        ];
-        sheet.appendRow(newRow);
+          actionData.supportName || actionData.executiveName || ""
+        ]);
         return ContentService.createTextOutput(JSON.stringify({
           success: true,
-          message: "Work log appended to sheet successfully"
+          message: "Interaction/Work log appended safely"
         })).setMimeType(ContentService.MimeType.JSON);
       }
     } catch (wlErr) {
       Logger.log("Error in worklog fast-path: " + wlErr.message);
+    }
+  }
+
+  // FAST-PATH 3: Formula-safe Client Onboarding, Payment Receipt, Lifecycle Move & Batch Sync
+  if (actionData && (
+    actionData.action === "onboardClient" ||
+    actionData.action === "recordPayment" ||
+    actionData.action === "updateLifecycle" ||
+    actionData.action === "batchSyncBilling"
+  )) {
+    try {
+      var ssOp = SpreadsheetApp.getActiveSpreadsheet();
+      var tabName = actionData.targetSheet || "Plan Based Client's";
+      if (actionData.action === "onboardClient") {
+        var destSheet = ssOp.getSheetByName(tabName) || ssOp.getSheetByName("Support Clients") || ssOp.getSheets()[0];
+        var nextRow = Math.max(2, destSheet.getLastRow() + 1);
+        // Write individual non-formula input cells ONLY (preserves ARRAYFORMULA columns N, Q, R, T, V / M, N, P, R, T)
+        destSheet.getRange(nextRow, 1, 1, 10).setValues([[
+          actionData.teId || "",
+          actionData.clientName || "",
+          actionData.clientContact || "",
+          actionData.assignedSupport || "",
+          actionData.plan || actionData.billingModel || "Basic",
+          Number(actionData.studentCount) || 0,
+          Number(actionData.setupFee) || 0,
+          Number(actionData.setupPaid) || 0,
+          Number(actionData.subscriptionAmount) || 0,
+          actionData.billingStartDate || ""
+        ]]);
+        if (actionData.softwareUrl) destSheet.getRange(nextRow, 11).setValue(actionData.softwareUrl);
+        if (actionData.remarks) destSheet.getRange(nextRow, 12).setValue(actionData.remarks);
+      } else if (actionData.action === "recordPayment") {
+        var paySheet = ssOp.getSheetByName("Payment_Receipts") || ssOp.insertSheet("Payment_Receipts");
+        if (paySheet.getLastRow() === 0) {
+          paySheet.appendRow(["Receipt #", "TE ID", "Institution", "Amount ₹", "Type", "Mode", "Ref", "Date", "Balance After ₹"]);
+        }
+        paySheet.appendRow([
+          actionData.receiptNumber || "", actionData.teId || "", actionData.clientName || "",
+          Number(actionData.amountPaid) || 0, actionData.paymentType || "", actionData.paymentMode || "",
+          actionData.transactionRef || "", actionData.paymentDate || "", Number(actionData.remainingBalanceAfter) || 0
+        ]);
+      } else if (actionData.action === "updateLifecycle") {
+        var lcSheet = ssOp.getSheetByName("Lifecycle_Audit") || ssOp.insertSheet("Lifecycle_Audit");
+        lcSheet.appendRow([new Date(), actionData.teId || "", actionData.clientName || "", actionData.operationsStatus || "", tabName, actionData.reason || ""]);
+      }
+      return ContentService.createTextOutput(JSON.stringify({
+        success: true,
+        sheet: tabName,
+        message: "Formula-safe sync completed for " + actionData.action
+      })).setMimeType(ContentService.MimeType.JSON);
+    } catch (opErr) {
+      Logger.log("Error in operations fast-path: " + opErr.message);
     }
   }
 

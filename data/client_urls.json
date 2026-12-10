@@ -36,10 +36,18 @@
     "updatedAt": "2026-10-12T07:43:33.407Z"
   },
   "1000M00003": {
-    "url": "https://aenk.philsof.com/user/",
+    "teId": "1000M00003",
+    "clientName": "Aao ek neki kare trust (Hyd TG)",
+    "url": "https://crm.aaoeknekikaren.org/user/",
+    "softwareUrl": "https://crm.aaoeknekikaren.org/user/",
     "login": "aenk@gmail.com",
-    "password": "Azharpass",
-    "remarks": "Full paid"
+    "softwareLogin": "aenk@gmail.com",
+    "remarks": "Full paid",
+    "specialManagerRemark": "Full paid",
+    "department": "Philsof",
+    "assignedSupport": "Umar Farooq",
+    "phone": "7386141271",
+    "updatedAt": "2026-12-10T09:56:51.480Z"
   },
   "Aao ek neki kare trust": {
     "teId": "1000M00003",
@@ -2412,10 +2420,18 @@
     "updatedAt": "2026-10-12T07:43:33.408Z"
   },
   "1000M00179": {
-    "url": "https://markazulirshad.edsof.com/user",
+    "teId": "1000M00179",
+    "clientName": "Markazul Irshad Educational and Charitable Trust (hyd TG )",
+    "url": "https://erp.jamiaislamiairshadulbanaat.com/user",
+    "softwareUrl": "https://erp.jamiaislamiairshadulbanaat.com/user",
     "login": "markazulirshad@edsof.com",
-    "password": "Azharpass",
-    "remarks": "shifting to per student"
+    "softwareLogin": "markazulirshad@edsof.com",
+    "remarks": "shifting to per student",
+    "specialManagerRemark": "shifting to per student",
+    "department": "TaleemPro",
+    "assignedSupport": "Farman",
+    "phone": "9959634095",
+    "updatedAt": "2026-12-10T09:56:51.481Z"
   },
   "Markazul Irshad Educational and Charitable Trust": {
     "teId": "1000M00179",
@@ -3336,10 +3352,18 @@
     "updatedAt": "2026-10-12T07:43:33.408Z"
   },
   "1000M00246": {
-    "url": "https://darulamn.edsof.com/user/",
+    "teId": "1000M00246",
+    "clientName": "Madarsa Dar ul Amn (Allapur Borabanda Hyderabad TG)",
+    "url": "https://erp.jamiadarulamn.com/user/",
+    "softwareUrl": "https://erp.jamiadarulamn.com/user/",
     "login": "darulamn@edsof.com",
-    "password": "Azharpass",
-    "remarks": "Full paid"
+    "softwareLogin": "darulamn@edsof.com",
+    "remarks": "Full paid",
+    "specialManagerRemark": "Full paid",
+    "department": "TaleemPro",
+    "assignedSupport": "Farman",
+    "phone": "8096101059",
+    "updatedAt": "2026-12-10T09:56:51.480Z"
   },
   "Madarsa Dar ul Amn Allapur Borabanda Hyderabad TG": {
     "teId": "1000M00246",
@@ -3416,10 +3440,18 @@
     "updatedAt": "2026-10-12T07:43:33.408Z"
   },
   "1000M00250": {
-    "url": "https://mds.edsof.com/user",
+    "teId": "1000M00250",
+    "clientName": "Darul Uloom Siddiqiya Shahbazpur (Sambhal Amroha UP )",
+    "url": "https://erp.mdssambhal.com/user/",
+    "softwareUrl": "https://erp.mdssambhal.com/user/",
     "login": "mds@edsof.com",
-    "password": "Azharpass",
-    "remarks": "Full paid"
+    "softwareLogin": "mds@edsof.com",
+    "remarks": "Full paid",
+    "specialManagerRemark": "Full paid",
+    "department": "TaleemPro",
+    "assignedSupport": "Farman",
+    "phone": "9756963114",
+    "updatedAt": "2026-12-10T09:56:51.480Z"
   },
   "Darul Uloom Siddiqiya Shahbazpur": {
     "teId": "1000M00250",
@@ -6332,8 +6364,8 @@
   "Madarsa Dar ul Amn (Allapur Borabanda Hyderabad TG)": {
     "teId": "1000M00246",
     "clientName": "Madarsa Dar ul Amn (Allapur Borabanda Hyderabad TG)",
-    "url": "https://darulamn.edsof.com/user/",
-    "softwareUrl": "https://darulamn.edsof.com/user/",
+    "url": "https://erp.jamiadarulamn.com/user/",
+    "softwareUrl": "https://erp.jamiadarulamn.com/user/",
     "login": "darulamn@edsof.com",
     "softwareLogin": "darulamn@edsof.com",
     "remarks": "Full paid",
@@ -6341,7 +6373,7 @@
     "department": "TaleemPro",
     "assignedSupport": "Farman",
     "phone": "8096101059",
-    "updatedAt": "2026-11-20T08:29:25.625Z"
+    "updatedAt": "2026-12-10T09:56:51.480Z"
   },
   "Madarsa Darul uloom Furqania (Selu Parbhani  MH)": {
     "teId": "1000M00149",
@@ -6808,8 +6840,8 @@
   "Darul Uloom Siddiqiya Shahbazpur (Sambhal Amroha UP )": {
     "teId": "1000M00250",
     "clientName": "Darul Uloom Siddiqiya Shahbazpur (Sambhal Amroha UP )",
-    "url": "https://mds.edsof.com/user",
-    "softwareUrl": "https://mds.edsof.com/user",
+    "url": "https://erp.mdssambhal.com/user/",
+    "softwareUrl": "https://erp.mdssambhal.com/user/",
     "login": "mds@edsof.com",
     "softwareLogin": "mds@edsof.com",
     "remarks": "Full paid",
@@ -6817,7 +6849,7 @@
     "department": "TaleemPro",
     "assignedSupport": "Farman",
     "phone": "9756963114",
-    "updatedAt": "2026-11-20T08:29:25.625Z"
+    "updatedAt": "2026-12-10T09:56:51.480Z"
   },
   "Idara Sautul Quraan (Hyd TG)": {
     "teId": "1000M00265",
@@ -6948,8 +6980,8 @@
   "Aao ek neki kare trust (Hyd TG)": {
     "teId": "1000M00003",
     "clientName": "Aao ek neki kare trust (Hyd TG)",
-    "url": "https://aenk.philsof.com/user/",
-    "softwareUrl": "https://aenk.philsof.com/user/",
+    "url": "https://crm.aaoeknekikaren.org/user/",
+    "softwareUrl": "https://crm.aaoeknekikaren.org/user/",
     "login": "aenk@gmail.com",
     "softwareLogin": "aenk@gmail.com",
     "remarks": "Full paid",
@@ -6957,7 +6989,7 @@
     "department": "Philsof",
     "assignedSupport": "Umar Farooq",
     "phone": "7386141271",
-    "updatedAt": "2026-11-20T08:29:25.625Z"
+    "updatedAt": "2026-12-10T09:56:51.480Z"
   },
   "Madarsa Nida us Safa Ahmed Nagar Marwaat (Sehor Bhopal MP )": {
     "teId": "1000M00125",
@@ -7886,8 +7918,8 @@
   "Markazul Irshad Educational and Charitable Trust (hyd TG )": {
     "teId": "1000M00179",
     "clientName": "Markazul Irshad Educational and Charitable Trust (hyd TG )",
-    "url": "https://markazulirshad.edsof.com/user",
-    "softwareUrl": "https://markazulirshad.edsof.com/user",
+    "url": "https://erp.jamiaislamiairshadulbanaat.com/user",
+    "softwareUrl": "https://erp.jamiaislamiairshadulbanaat.com/user",
     "login": "markazulirshad@edsof.com",
     "softwareLogin": "markazulirshad@edsof.com",
     "remarks": "shifting to per student",
@@ -7895,7 +7927,7 @@
     "department": "TaleemPro",
     "assignedSupport": "Farman",
     "phone": "9959634095",
-    "updatedAt": "2026-11-20T08:29:25.625Z"
+    "updatedAt": "2026-12-10T09:56:51.481Z"
   },
   "1000M00320": {
     "teId": "1000M00320",
@@ -7952,5 +7984,117 @@
     "assignedSupport": "",
     "phone": "7099424996",
     "updatedAt": "2026-11-20T08:29:25.625Z"
+  },
+  "Jamia Anwarul Islam (Washim MH)": {
+    "teId": "1000M00076",
+    "clientName": "Jamia Anwarul Islam (Washim MH)",
+    "url": "https://anwarulislammk.edsof.com/user",
+    "softwareUrl": "https://anwarulislammk.edsof.com/user",
+    "login": "anwarulislammk@gmail.com",
+    "softwareLogin": "anwarulislammk@gmail.com",
+    "remarks": "No enrollment",
+    "specialManagerRemark": "No enrollment",
+    "department": "TaleemPro",
+    "assignedSupport": "Umar Farooq",
+    "phone": "9604434537",
+    "updatedAt": "2026-12-10T09:56:51.479Z"
+  },
+  "Darul Uloom (Huzurabad Dist Karimnagar TG)": {
+    "teId": "1000M00211",
+    "clientName": "Darul Uloom (Huzurabad Dist Karimnagar TG)",
+    "url": "https://darululoomhuzurabad.com/user",
+    "softwareUrl": "https://darululoomhuzurabad.com/user",
+    "login": "darululoomhuzurabad@edsof.com",
+    "softwareLogin": "darululoomhuzurabad@edsof.com",
+    "remarks": "Full paid",
+    "specialManagerRemark": "Full paid",
+    "department": "TaleemPro",
+    "assignedSupport": "Haneef",
+    "phone": "8885201902",
+    "updatedAt": "2026-12-10T09:56:51.479Z"
+  },
+  "Mazahir ul Uloom Shapur (Shahapur HYD TG)": {
+    "teId": "1000M00089",
+    "clientName": "Mazahir ul Uloom Shapur (Shahapur HYD TG)",
+    "url": "https://mazahiruloom.edsof.com/user",
+    "softwareUrl": "https://mazahiruloom.edsof.com/user",
+    "login": "mazahiruloom@gmail.com",
+    "softwareLogin": "mazahiruloom@gmail.com",
+    "remarks": "settelment 31/10/2026",
+    "specialManagerRemark": "settelment 31/10/2026",
+    "department": "TaleemPro",
+    "assignedSupport": "Sumayya",
+    "phone": "9347228805",
+    "updatedAt": "2026-12-10T09:56:51.480Z"
+  },
+  "1000M00323": {
+    "teId": "1000M00323",
+    "clientName": "Madarsa Ashraful uloom Kamthana",
+    "url": "https://maumkam.edsof.com/user",
+    "softwareUrl": "https://maumkam.edsof.com/user",
+    "login": "",
+    "softwareLogin": "",
+    "remarks": "",
+    "specialManagerRemark": "",
+    "department": "TaleemPro",
+    "assignedSupport": "Farman",
+    "phone": "9008066940",
+    "updatedAt": "2026-12-10T09:56:51.481Z"
+  },
+  "Madarsa Ashraful uloom Kamthana": {
+    "teId": "1000M00323",
+    "clientName": "Madarsa Ashraful uloom Kamthana",
+    "url": "https://maumkam.edsof.com/user",
+    "softwareUrl": "https://maumkam.edsof.com/user",
+    "login": "",
+    "softwareLogin": "",
+    "remarks": "",
+    "specialManagerRemark": "",
+    "department": "TaleemPro",
+    "assignedSupport": "Farman",
+    "phone": "9008066940",
+    "updatedAt": "2026-12-10T09:56:51.481Z"
+  },
+  "1000M00324": {
+    "teId": "1000M00324",
+    "clientName": "Jamia Hidayah Lil Banaat (Adilabad TG)",
+    "url": "https://hidaya.edsof.com/user",
+    "softwareUrl": "https://hidaya.edsof.com/user",
+    "login": "",
+    "softwareLogin": "",
+    "remarks": "",
+    "specialManagerRemark": "",
+    "department": "TaleemPro",
+    "assignedSupport": "Umar Farooq",
+    "phone": "",
+    "updatedAt": "2026-12-10T09:56:58.235Z"
+  },
+  "Madarsa Imdadul Uloom (Adilabad TG)": {
+    "teId": "1000M00324",
+    "clientName": "Madarsa Imdadul Uloom (Adilabad TG)",
+    "url": "https://imdad.edsof.com/user",
+    "softwareUrl": "https://imdad.edsof.com/user",
+    "login": "",
+    "softwareLogin": "",
+    "remarks": "",
+    "specialManagerRemark": "",
+    "department": "TaleemPro",
+    "assignedSupport": "Umar Farooq",
+    "phone": "9959290368",
+    "updatedAt": "2026-12-10T09:56:51.481Z"
+  },
+  "Jamia Hidayah Lil Banaat (Adilabad TG)": {
+    "teId": "1000M00324",
+    "clientName": "Jamia Hidayah Lil Banaat (Adilabad TG)",
+    "url": "https://hidaya.edsof.com/user",
+    "softwareUrl": "https://hidaya.edsof.com/user",
+    "login": "",
+    "softwareLogin": "",
+    "remarks": "",
+    "specialManagerRemark": "",
+    "department": "TaleemPro",
+    "assignedSupport": "Umar Farooq",
+    "phone": "",
+    "updatedAt": "2026-12-10T09:56:51.481Z"
   }
 }

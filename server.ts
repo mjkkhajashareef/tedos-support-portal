@@ -4,7 +4,9 @@ import fs from "fs";
 import "dotenv/config";
 import { createServer as createViteServer } from "vite";
 import { handleGeminiChat } from "./server/gemini.ts";
-import { GAS_WEB_APP_URL, GAS_BILLING_URL, syncPayloadToGAS } from "./server/gasSync.ts";
+import { GAS_WEB_APP_URL, GAS_BILLING_URL, syncPayloadToGAS, stripFormulaColumns } from "./server/gasSync.ts";
+import { registerInteraktRoutes } from "./server/interaktRoutes.ts";
+import { registerOperationsRoutes } from "./server/operationsRoutes.ts";
 
 const __dirname = process.cwd();
 const ADMIN_DEFAULT_PASSWORD = (process.env.ADMIN_DEFAULT_PASSWORD || "").trim();
@@ -16,8 +18,6 @@ const MESSAGES_FILE = path.join(DATA_DIR, "messages.json");
 const TICKETS_FILE = path.join(DATA_DIR, "tickets.json");
 const FOLLOWUPS_FILE = path.join(DATA_DIR, "followups.json");
 const BRANDING_FILE = path.join(DATA_DIR, "branding.json");
-const INTERAKT_SETTINGS_FILE = path.join(DATA_DIR, "interakt_settings.json");
-const INTERAKT_LOGS_FILE = path.join(DATA_DIR, "interakt_logs.json");
 const USERS_FILE = path.join(DATA_DIR, "users.json");
 const CLIENT_BILLING_FILE = path.join(DATA_DIR, "client_usage_billing.json");
 const SHIFTS_FILE = path.join(DATA_DIR, "shifts.json");
@@ -184,32 +184,6 @@ const DEFAULT_USERS_DATA = [
     monthlyIncentive: 2000
   }
 ];
-
-// Helper to normalize phone for Interakt WhatsApp Business API
-function formatInteraktPhone(rawPhone: string): { countryCode: string; phoneNumber: string; fullNumber: string } {
-  let cleaned = (rawPhone || "").replace(/[^\d+]/g, "");
-  if (cleaned.startsWith("+")) cleaned = cleaned.substring(1);
-  if (cleaned.startsWith("0")) cleaned = "92" + cleaned.substring(1);
-  if (cleaned.length === 10 && cleaned.startsWith("3")) cleaned = "92" + cleaned;
-  
-  let countryCode = "+92";
-  let phoneNumber = cleaned;
-  if (cleaned.startsWith("92")) {
-    countryCode = "+92";
-    phoneNumber = cleaned.substring(2);
-  } else if (cleaned.startsWith("91")) {
-    countryCode = "+91";
-    phoneNumber = cleaned.substring(2);
-  } else if (cleaned.startsWith("966")) {
-    countryCode = "+966";
-    phoneNumber = cleaned.substring(3);
-  }
-  return {
-    countryCode,
-    phoneNumber,
-    fullNumber: countryCode + phoneNumber
-  };
-}
 
 // Ensure data folder exists
 if (!fs.existsSync(DATA_DIR)) {
@@ -1166,225 +1140,22 @@ async function startServer() {
     }
   });
 
-  // Interakt WhatsApp Business API Endpoints (Single Central Number for All Clients)
-  app.get("/api/interakt/config", (req, res) => {
-    const config = readJsonFile<Record<string, any>>(INTERAKT_SETTINGS_FILE, {
-      enabled: true,
-      apiKey: process.env.INTERAKT_API_KEY || "",
-      senderNumber: process.env.INTERAKT_SENDER_NUMBER || "+92 300 0000000",
-      companyDisplayName: "Techno Evident / TaleemPro Official",
-      defaultLanguageMode: "auto",
-      lastTestedAt: null,
-      lastTestStatus: "idle",
-      lastTestMessage: ""
-    });
-    res.json({ success: true, config });
+  // Modular Interakt WABA & Software-First Operations Routes
+  registerInteraktRoutes(app, {
+    dataDir: DATA_DIR,
+    readJsonFile,
+    writeJsonFile
   });
 
-  app.post("/api/interakt/config", (req, res) => {
-    try {
-      const incoming = req.body || {};
-      const current = readJsonFile<Record<string, any>>(INTERAKT_SETTINGS_FILE, {
-        enabled: true,
-        apiKey: "",
-        senderNumber: "+92 300 0000000",
-        companyDisplayName: "Techno Evident / TaleemPro Official",
-        defaultLanguageMode: "auto"
-      });
-      const updated = {
-        ...current,
-        ...incoming,
-        updatedAt: new Date().toISOString()
-      };
-      writeJsonFile(INTERAKT_SETTINGS_FILE, updated);
-      res.json({ success: true, config: updated });
-    } catch (e: any) {
-      res.status(500).json({ success: false, error: e.message });
-    }
-  });
-
-  app.post("/api/interakt/test", async (req, res) => {
-    try {
-      const { apiKey, testPhone } = req.body;
-      const current = readJsonFile<Record<string, any>>(INTERAKT_SETTINGS_FILE, {});
-      const effectiveApiKey = (apiKey || current.apiKey || "").trim();
-
-      if (!effectiveApiKey) {
-        return res.status(400).json({
-          success: false,
-          error: "Interakt Secret API Key is required. Please paste your API key from app.interakt.ai"
-        });
-      }
-
-      // Interakt uses HTTP Basic auth
-      const authHeader = effectiveApiKey.startsWith("Basic ")
-        ? effectiveApiKey
-        : `Basic ${Buffer.from(effectiveApiKey + ":").toString("base64")}`;
-
-      const phoneInfo = formatInteraktPhone(testPhone || "03001234567");
-
-      const testRes = await fetch("https://api.interakt.ai/v1/public/track/users/", {
-        method: "POST",
-        headers: {
-          "Authorization": authHeader,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          phoneNumber: phoneInfo.phoneNumber,
-          countryCode: phoneInfo.countryCode,
-          traits: {
-            name: "Test Client Verification",
-            system: "TaleemPro / Edsof Central WhatsApp"
-          }
-        })
-      });
-
-      const responseText = await testRes.text();
-      let responseJson: any = null;
-      try {
-        responseJson = JSON.parse(responseText);
-      } catch {}
-
-      const isOk = testRes.ok || (testRes.status >= 200 && testRes.status < 300);
-
-      const updated = {
-        ...current,
-        lastTestedAt: new Date().toISOString(),
-        lastTestStatus: isOk ? "success" : "failed",
-        lastTestMessage: isOk 
-          ? "Connected successfully to Interakt WhatsApp Business API!" 
-          : (responseJson?.message || `Interakt status ${testRes.status}: ${responseText.slice(0, 100)}`)
-      };
-      writeJsonFile(INTERAKT_SETTINGS_FILE, updated);
-
-      res.json({
-        success: isOk,
-        status: testRes.status,
-        message: updated.lastTestMessage,
-        data: responseJson || responseText
-      });
-    } catch (e: any) {
-      res.status(500).json({ success: false, error: e.message });
-    }
-  });
-
-  app.post("/api/interakt/send", async (req, res) => {
-    try {
-      const {
-        phoneNumber,
-        message,
-        clientName,
-        clientBrand = "TALEEMPRO",
-        templateName,
-        templateValues
-      } = req.body;
-
-      if (!phoneNumber || !message) {
-        return res.status(400).json({
-          success: false,
-          error: "phoneNumber and message are required"
-        });
-      }
-
-      const current = readJsonFile<Record<string, any>>(INTERAKT_SETTINGS_FILE, {
-        enabled: true,
-        apiKey: process.env.INTERAKT_API_KEY || "",
-        senderNumber: process.env.INTERAKT_SENDER_NUMBER || "+92 300 0000000",
-        companyDisplayName: "Techno Evident / TaleemPro Official"
-      });
-
-      const phoneInfo = formatInteraktPhone(phoneNumber);
-      const cleanFullDigits = phoneInfo.countryCode.replace("+", "") + phoneInfo.phoneNumber;
-      const fallbackUrl = `https://wa.me/${cleanFullDigits}?text=${encodeURIComponent(message.trim())}`;
-
-      // If Interakt is not enabled or no apiKey is present yet:
-      if (!current.enabled || !current.apiKey) {
-        return res.json({
-          success: true,
-          simulated: true,
-          channel: "FALLBACK_WHATSAPP_WEB",
-          senderNumber: current.senderNumber,
-          fallbackUrl,
-          message: "Interakt API key is not yet configured. Fallback WhatsApp Web URL generated."
-        });
-      }
-
-      const effectiveApiKey = current.apiKey.trim();
-      const authHeader = effectiveApiKey.startsWith("Basic ")
-        ? effectiveApiKey
-        : `Basic ${Buffer.from(effectiveApiKey + ":").toString("base64")}`;
-
-      const interaktPayload: any = {
-        countryCode: phoneInfo.countryCode,
-        phoneNumber: phoneInfo.phoneNumber,
-        type: "Template",
-        template: {
-          name: templateName || (clientBrand === "TALEEMPRO" ? "taleempro_support" : "edsof_support"),
-          languageCode: clientBrand === "TALEEMPRO" ? "ur" : "en",
-          bodyValues: templateValues && templateValues.length > 0 
-            ? templateValues 
-            : [clientName || "Valued Client", message]
-        }
-      };
-
-      const interaktRes = await fetch("https://api.interakt.ai/v1/public/message/", {
-        method: "POST",
-        headers: {
-          "Authorization": authHeader,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify(interaktPayload)
-      });
-
-      const resText = await interaktRes.text();
-      let resJson: any = null;
-      try { resJson = JSON.parse(resText); } catch {}
-
-      if (interaktRes.ok || (resJson && resJson.result === true)) {
-        // Record into central Interakt WABA logs
-        const interaktLogs = readJsonFile<any[]>(INTERAKT_LOGS_FILE, []);
-        const newMsgRecord = {
-          id: `msg-interakt-${Date.now()}`,
-          to: phoneInfo.fullNumber,
-          clientName: clientName || "Client",
-          clientBrand,
-          content: message,
-          senderNumber: current.senderNumber,
-          channel: "INTERAKT_CENTRAL_WABA",
-          status: "SENT",
-          timestamp: new Date().toISOString()
-        };
-        interaktLogs.unshift(newMsgRecord);
-        writeJsonFile(INTERAKT_LOGS_FILE, interaktLogs.slice(0, 500));
-
-        return res.json({
-          success: true,
-          messageId: resJson?.id || `interakt-${Date.now()}`,
-          senderNumber: current.senderNumber,
-          channel: "INTERAKT_CENTRAL_WABA",
-          brand: clientBrand,
-          data: resJson
-        });
-      } else {
-        console.warn("[INTERAKT] Direct API call returned:", interaktRes.status, resText);
-        return res.json({
-          success: false,
-          error: resJson?.message || `Interakt status ${interaktRes.status}: ${resText.slice(0, 150)}`,
-          fallbackUrl,
-          senderNumber: current.senderNumber
-        });
-      }
-    } catch (e: any) {
-      console.error("[INTERAKT] Error:", e);
-      res.status(500).json({ success: false, error: e.message });
-    }
+  registerOperationsRoutes(app, {
+    dataDir: DATA_DIR,
+    clientBillingFile: CLIENT_BILLING_FILE,
+    clientUrlsFile: CLIENT_URLS_FILE,
+    readJsonFile,
+    writeJsonFile
   });
 
   const proxyHandler = async (req: express.Request, res: express.Response) => {
-    console.log(`[PROXY] Incoming Method: ${req.method}`);
-    console.log(`[PROXY] Incoming Path: ${req.url}`);
-    console.log(`[PROXY] Incoming Body: ${JSON.stringify(req.body)}`);
-
     try {
       const useBillingTarget = req.query.target === "billing" || req.body?.target === "billing";
       const url = useBillingTarget ? GAS_BILLING_URL : GAS_WEB_APP_URL;
@@ -1407,7 +1178,10 @@ async function startServer() {
       };
 
       if (req.method === 'POST') {
-        fetchOptions.body = JSON.stringify(req.body);
+        const safeBody = useBillingTarget && req.body && typeof req.body === 'object'
+          ? stripFormulaColumns(req.body, req.body.targetSheet || req.body.sheetName || req.body.tab)
+          : req.body;
+        fetchOptions.body = JSON.stringify(safeBody);
       }
 
       const targetUrl = params.toString() ? `${url}?${params.toString()}` : url;

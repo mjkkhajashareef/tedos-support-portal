@@ -5,22 +5,8 @@
 
 import React, { useState } from 'react';
 import {
-  Bell,
-  LogOut,
-  Moon,
-  Palette,
-  Sun,
-  MessageSquare,
-  ExternalLink,
-  CalendarCheck,
-  Compass,
-  MapPin,
-  Database,
-  ChevronLeft,
-  ChevronRight,
-  RotateCw,
-  Clock,
-  Globe
+  Bell, LogOut, Moon, Palette, Sun, MessageSquare, CalendarCheck,
+  MapPin, Database, ChevronLeft, ChevronRight, RotateCw, Clock
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { UserRole, ModuleId, WorkLogEntry } from '../../types';
@@ -39,8 +25,6 @@ export const Header: React.FC<HeaderProps> = ({ id }) => {
     currentModule,
     setCurrentModule,
     currentUser,
-    selectedRole,
-    loginAs,
     logoutUser,
     notifications,
     markNotificationAsRead,
@@ -49,7 +33,6 @@ export const Header: React.FC<HeaderProps> = ({ id }) => {
     setActiveTheme,
     setWhatsAppModalOpen,
     setLoginWhatsAppModalOpen,
-    openDemoForModule,
     openGoogleReviewModal,
     openBackupModal,
     language,
@@ -59,6 +42,8 @@ export const Header: React.FC<HeaderProps> = ({ id }) => {
     canGoForward,
     refreshCurrentView,
     isRefreshing,
+    forceTwoWaySync,
+    isTwoWaySyncing,
     isPendingProofModalOpen,
     setPendingProofModalOpen,
     openPendingProofModal,
@@ -69,7 +54,6 @@ export const Header: React.FC<HeaderProps> = ({ id }) => {
 
   const t = TRANSLATIONS[language];
   const [showNotifications, setShowNotifications] = useState(false);
-  const [showRoleSelector, setShowRoleSelector] = useState(false);
 
   // Compute pending proof logs count
   const allLogsFromTickets = tickets.flatMap((t) => t.workLogs || []);
@@ -263,20 +247,19 @@ export const Header: React.FC<HeaderProps> = ({ id }) => {
         {/* Global Language Toggle (Urdu / English) */}
         <LanguageToggle />
 
-        {/* Sync to Sheet Button for Support Manager, COO, and Leadership */}
         {(currentUser?.role === UserRole.SUPPORT_MANAGER ||
           currentUser?.role === UserRole.OPERATION_MANAGER ||
           currentUser?.role === UserRole.COO ||
           currentUser?.role === UserRole.DIRECTOR) && (
           <button
-            onClick={refreshCurrentView}
-            disabled={isRefreshing}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border border-emerald-500/40 text-xs font-bold transition-all shadow-xs cursor-pointer select-none disabled:opacity-50"
-            title={language === 'ur' ? 'گوگل شیٹ کے ساتھ لائیو سنک کریں' : 'Sync Live with Google Sheets'}
+            onClick={() => forceTwoWaySync()}
+            disabled={isTwoWaySyncing || isRefreshing}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border border-emerald-500/40 text-xs font-semibold transition-all cursor-pointer disabled:opacity-50"
+            title={language === 'ur' ? 'گوگل شیٹس کے ساتھ دو طرفہ سنک کریں' : 'Force 2-Way Sync with Google Sheets'}
           >
-            <RotateCw size={13} className={isRefreshing ? 'animate-spin' : ''} />
-            <span className="hidden sm:inline">⚡ {language === 'ur' ? 'شیٹ سنک' : 'Sync to Sheet'}</span>
-            <span className="sm:hidden text-[11px]">⚡ سنک</span>
+            <RotateCw size={13} className={isTwoWaySyncing || isRefreshing ? 'animate-spin' : ''} />
+            <span className="hidden sm:inline">{isTwoWaySyncing ? 'Syncing...' : language === 'ur' ? 'دو طرفہ سنک' : '2-Way Sync'}</span>
+            <span className="sm:hidden text-[11px]">Sync</span>
           </button>
         )}
 

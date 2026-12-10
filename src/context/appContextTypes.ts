@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import type React from 'react';
 import {
   UserRole,
   ModuleId,
@@ -19,8 +20,13 @@ import {
   OverServiceEntry,
   InternalMessage,
   ActiveWorkLogSession,
-  ShiftRecord
+  ShiftRecord,
+  ClientUsageBillingEntry,
+  ClientInteractionEntry,
+  PaymentReceiptRecord,
+  BillingOperationsStatus
 } from '../types';
+import type { OnboardClientPayload } from './hooks/useBillingLifecycleOperations';
 import { ThemeType } from '../config/theme';
 import { BrandAssetConfig } from '../config/branding';
 import { AppConfiguration } from '../config/appConfig';
@@ -185,6 +191,40 @@ export interface AppContextType {
     customStartTime?: string
   ) => Promise<ShiftRecord | null>;
   updateShiftRecord: (shiftId: string, updates: Partial<ShiftRecord>) => Promise<ShiftRecord | null>;
+
+  // Software-First Billing, Receipts, Onboarding & Lifecycle Operations
+  billingRecords: ClientUsageBillingEntry[];
+  setBillingRecords: React.Dispatch<React.SetStateAction<ClientUsageBillingEntry[]>>;
+  clientInteractions: ClientInteractionEntry[];
+  payments: PaymentReceiptRecord[];
+  isTwoWaySyncing: boolean;
+  lastSyncedAt: string | null;
+  refreshBillingLifecycle: () => Promise<void>;
+  onboardNewClient: (payload: OnboardClientPayload) => Promise<any>;
+  addClientInteraction: (
+    input: Omit<ClientInteractionEntry, 'id' | 'timestamp' | 'date' | 'time'> & {
+      id?: string;
+      timestamp?: string;
+      date?: string;
+      time?: string;
+    }
+  ) => Promise<ClientInteractionEntry>;
+  recordClientPayment: (
+    payload: Omit<PaymentReceiptRecord, 'id' | 'receiptNumber' | 'remainingBalanceAfter' | 'createdAt'>
+  ) => Promise<PaymentReceiptRecord>;
+  updateClientLifecycle: (params: {
+    teId?: string;
+    clientId?: string;
+    clientName?: string;
+    operationsStatus: BillingOperationsStatus;
+    reason?: string;
+    phone?: string;
+    softwareUrl?: string;
+    pendingBalance?: number;
+    notifyWhatsApp?: boolean;
+  }) => Promise<any>;
+  saveBillingRecord: (record: ClientUsageBillingEntry) => Promise<any>;
+  forceTwoWaySync: () => Promise<any>;
 
   // Dynamic configurations & language
   language: 'en' | 'ur';

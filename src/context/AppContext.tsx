@@ -18,6 +18,7 @@ import { useTicketOperations } from './hooks/useTicketOperations';
 import { useFollowUpOperations } from './hooks/useFollowUpOperations';
 import { useWorkLogOperations } from './hooks/useWorkLogOperations';
 import { useClientOperations } from './hooks/useClientOperations';
+import { useBillingLifecycleOperations } from './hooks/useBillingLifecycleOperations';
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
@@ -102,6 +103,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     addNotification: ui.addNotification,
     normalizeMobile: normalize10DigitMobile,
     users: usersHook.users
+  });
+
+  const billingOps = useBillingLifecycleOperations({
+    currentUser,
+    language: ui.language,
+    setClients,
+    refreshClients: clientOps.refreshClients
   });
 
   useEffect(() => {
@@ -281,6 +289,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         startDailyShift: shiftsHook.startDailyShift,
         endDailyShift: shiftsHook.endDailyShift,
         updateShiftRecord: shiftsHook.updateShiftRecord,
+        billingRecords: billingOps.billingRecords,
+        setBillingRecords: billingOps.setBillingRecords,
+        clientInteractions: billingOps.clientInteractions,
+        payments: billingOps.payments,
+        isTwoWaySyncing: billingOps.isTwoWaySyncing,
+        lastSyncedAt: billingOps.lastSyncedAt,
+        refreshBillingLifecycle: billingOps.refreshBillingLifecycle,
+        onboardNewClient: billingOps.onboardNewClient,
+        addClientInteraction: billingOps.addClientInteraction,
+        recordClientPayment: billingOps.recordClientPayment,
+        updateClientLifecycle: billingOps.updateClientLifecycle,
+        saveBillingRecord: billingOps.saveBillingRecord,
+        forceTwoWaySync: billingOps.forceTwoWaySync,
         branding: TEDOS_BRAND_ASSETS,
         config: ACTIVE_CONFIG
       }}
