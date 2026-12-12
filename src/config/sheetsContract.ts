@@ -177,6 +177,14 @@ export const V16_2_COLUMN_INDICES = {
   },
 } as const;
 
+export {
+  DAILY_WORK_LOG_V16_4_HEADERS,
+  SUPPORT_CLIENTS_V16_4_HEADERS,
+  V16_4_PROOF_POLICY,
+  evaluateWorkLogProofPolicy,
+} from './supportPolicyContract';
+export type { WorkLogProofPolicyResult } from './supportPolicyContract';
+
 /**
  * Columns powered by Google Sheets ARRAYFORMULA in Master Billing Script V16.2 & Support V16.4.
  * Never write literal values to these columns or sheet calculations trigger #REF!
@@ -188,6 +196,9 @@ export const FORBIDDEN_FORMULA_COLUMNS: Record<string, readonly string[]> = {
   [GOOGLE_SHEET_TABS.TRIAL_CLIENTS]: ['M', 'N', 'P', 'R', 'T'],
   [GOOGLE_SHEET_TABS.TRIAL_LEGACY]: ['M', 'N', 'P', 'R', 'T'],
   [GOOGLE_SHEET_TABS.SUPPORT_CLIENTS]: ['T', 'V', 'W'],
+  [GOOGLE_SHEET_TABS.DAILY_WORK_LOG]: [],
+  'Ticket Rase': [],
+  'Form responses 1': [],
 };
 
 export const FORBIDDEN_FORMULA_COLUMN_NUMBERS: Record<string, readonly number[]> = {
@@ -197,6 +208,9 @@ export const FORBIDDEN_FORMULA_COLUMN_NUMBERS: Record<string, readonly number[]>
   [GOOGLE_SHEET_TABS.TRIAL_CLIENTS]: [13, 14, 16, 18, 20],
   [GOOGLE_SHEET_TABS.TRIAL_LEGACY]: [13, 14, 16, 18, 20],
   [GOOGLE_SHEET_TABS.SUPPORT_CLIENTS]: [20, 22, 23],
+  [GOOGLE_SHEET_TABS.DAILY_WORK_LOG]: [],
+  'Ticket Rase': [],
+  'Form responses 1': [],
 };
 
 const FORBIDDEN_FIELD_KEYS_BY_TAB: Record<string, readonly string[]> = {

@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { WorkLogEntry } from '../../types';
-import { isValidProofLink, isLogPendingProof } from '../../utils/helpers';
+import { isValidProofLink, isLogPendingProof, checkDuplicateProofLink } from '../../utils/helpers';
 
 interface PendingProofLinksBannerProps {
   className?: string;
@@ -83,6 +83,16 @@ export const PendingProofLinksBanner: React.FC<PendingProofLinksBannerProps> = (
         [log.id]: isUrdu
           ? 'غلط لنک! درست ریکارڈنگ لنک (Google Meet، Drive، Zoom، Loom وغیرہ) درج کریں۔'
           : 'Invalid link! Enter a valid Google Meet, Drive, Zoom, Loom, or web URL.'
+      }));
+      return;
+    }
+
+    if (checkDuplicateProofLink(rawUrl, Array.from(combinedLogsMap.values()), log.id)) {
+      setErrorMessages((prev) => ({
+        ...prev,
+        [log.id]: isUrdu
+          ? 'ڈپلیکیٹ پروف لنک! یہ لنک پہلے سے کسی دوسرے ورک لاگ میں موجود ہے۔'
+          : 'Duplicate Proof Link! This URL was already submitted.'
       }));
       return;
     }

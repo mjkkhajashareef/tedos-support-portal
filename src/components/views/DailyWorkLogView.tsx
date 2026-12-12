@@ -38,8 +38,10 @@ import {
   isValidProofLink,
   formatTimeHHMMSS,
   getLocalDateString,
-  isLogPendingProof
+  isLogPendingProof,
+  checkDuplicateProofLink
 } from '../../utils/helpers';
+import { V16_4_PROOF_POLICY } from '../../config/sheetsContract';
 import { CONFIG } from '../../config/appConfig';
 import { DailyTeamSummaryModal } from '../common/DailyTeamSummaryModal';
 import { authService } from '../../utils/auth';
@@ -419,13 +421,32 @@ Format as clean professional executive summary text without bullet points or pre
     }
 
     const isQuickComms = /phone|whatsapp/i.test(workType);
+    const maxMinsNoProof = V16_4_PROOF_POLICY.maxMinutesWithoutProofLink;
 
-    // 10-Minute Policy (Requirement #4): Only require strong reason if call > 10 mins and no proof link
-    if (isQuickComms && durationMinutes > 10 && hasProofDropdown === 'no' && !strongReason.trim() && !proofMissingReason.trim()) {
+    // Duplicate Proof Link Detection (V16.4 CheckSyncPolicy parity)
+    if (hasProofDropdown === 'yes_now' && proofLink.trim()) {
+      const existingAll = [...workLogs, ...(tickets?.flatMap((t) => t.workLogs || []) || [])];
+      if (!isValidProofLink(proofLink.trim())) {
+        errors.push(
+          isUrdu
+            ? '10. براہ کرم درست گوگل میٹ / ڈرائیو / ویب پروف لنک (http:// یا https://) درج کریں۔'
+            : '10. Please enter a valid Proof Link URL starting with http:// or https://.'
+        );
+      } else if (checkDuplicateProofLink(proofLink.trim(), existingAll)) {
+        errors.push(
+          isUrdu
+            ? '10. ڈپلیکیٹ پروف لنک! یہ ریکارڈنگ لنک پہلے سے کسی دوسرے ورک لاگ میں استعمال ہو چکا ہے۔'
+            : '10. Duplicate Proof Link detected! This recording URL was already used in an existing work log.'
+        );
+      }
+    }
+
+    // V16.4 5-Minute Policy: Sessions > 5 mins without proof link require strong reason
+    if (isQuickComms && durationMinutes > maxMinsNoProof && hasProofDropdown === 'no' && !strongReason.trim() && !proofMissingReason.trim()) {
       errors.push(
         isUrdu
-          ? '10. چونکہ کال کا دورانیہ 10 منٹ سے زیادہ ہے اور ریکارڈنگ نہیں، لہٰذا ٹھوس وجہ (Strong Reason) لکھنا لازمی ہے۔'
-          : '10. For calls over 10 minutes without recording, please enter a Strong Reason / Justification.'
+          ? `10. چونکہ سیشن کا دورانیہ ${maxMinsNoProof} منٹ سے زیادہ ہے اور ریکارڈنگ نہیں، لہٰذا ٹھوس وجہ (Strong Reason) لکھنا لازمی ہے۔`
+          : `10. For sessions over ${maxMinsNoProof} minutes without recording, please enter a Strong Reason / Justification.`
       );
     }
 
@@ -440,10 +461,10 @@ Format as clean professional executive summary text without bullet points or pre
     isSubmittingRef.current = true;
     setIsSubmitting(true);
 
-    // 10-Minute Policy: Calls under 10 minutes do NOT require proof and are automatically approved without PENDING status!
-    const isUnder10Mins = durationMinutes <= 10;
+    // V16.4 5-Minute Policy: Calls <= 5 minutes do NOT require proof and sync directly without PENDING status
+    const isUnderPolicyMins = durationMinutes <= maxMinsNoProof;
     const hasDirectProof = Boolean(proofLink.trim() && proofLink.trim().length > 3);
-    const isPendingProof = !isUnder10Mins && !hasDirectProof && hasProofDropdown === 'pending';
+    const isPendingProof = !isUnderPolicyMins && !hasDirectProof && hasProofDropdown === 'pending';
     const effectiveProofLink = hasDirectProof
       ? proofLink.trim()
       : (isPendingProof ? 'PENDING' : '');
@@ -476,7 +497,7 @@ Format as clean professional executive summary text without bullet points or pre
       proofLink: effectiveProofLink,
       proofMissingReason: effectiveReason,
       isProofPending: isPendingProof,
-      approvalStatus: isUnder10Mins ? 'Approved' : (isPendingProof ? 'Pending' : 'Approved'),
+      approvalStatus: isUnderPolicyMins ? 'Approved' : (isPendingProof ? 'Pending' : 'Approved'),
       syncStatus: isPendingProof ? 'Pending Proof Sync' : 'Synchronized',
       specialManagerRemark: selectedClient?.noteSaad || '',
       saadNote: selectedClient?.noteSaad || '',
@@ -1111,20 +1132,20 @@ Format as clean professional executive summary text without bullet points or pre
             {/* CASE 2: If "No" selected */}
             {hasProofDropdown === 'no' && (
               <div className="space-y-2">
-                {durationMinutes > 10 ? (
-                  /* 2A: Phone call / WhatsApp call > 10 minutes -> Strong Reason required */
+                {durationMinutes > V16_4_PROOF_POLICY.maxMinutesWithoutProofLink ? (
+                  /* 2A: Session > 5 minutes -> Strong Reason required per V16.4 */
                   <motion.div
                     initial={{ opacity: 0, height: 0 }}
                     animate={{ opacity: 1, height: 'auto' }}
                     className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 space-y-1.5"
                   >
                     <label className="text-xs font-black text-rose-950 dark:text-rose-200 block">
-                      ⚠️ {isUrdu ? 'ٹھوس وجہ درج کریں (Strong Reason Required): *' : 'Strong Reason Required (Calls > 10 Mins): *'}
+                      ⚠️ {isUrdu ? 'ٹھوس وجہ درج کریں (Strong Reason Required): *' : 'Strong Reason Required (Sessions > 5 Mins): *'}
                     </label>
                     <p className="text-[11px] text-rose-800 dark:text-rose-300">
                       {isUrdu
-                        ? `چونکہ کال کا دورانیہ 10 منٹ سے زیادہ (${durationMinutes} منٹ) ہے اور ریکارڈنگ لنک نہیں ہے، لہٰذا تفصیلی وجہ لکھنا لازمی ہے:`
-                        : `Since call duration exceeds 10 minutes (${durationMinutes} mins) without recording, enter strong justification:`}
+                        ? `چونکہ سیشن کا دورانیہ 5 منٹ سے زیادہ (${durationMinutes} منٹ) ہے اور ریکارڈنگ لنک نہیں ہے، لہٰذا تفصیلی وجہ لکھنا لازمی ہے:`
+                        : `Since session duration exceeds 5 minutes (${durationMinutes} mins) without recording, enter strong justification:`}
                     </p>
                     <input
                       type="text"
@@ -1140,7 +1161,7 @@ Format as clean professional executive summary text without bullet points or pre
                     />
                   </motion.div>
                 ) : (
-                  /* 2B: Quick communication <= 10 minutes -> No strong reason needed! Direct sync */
+                  /* 2B: Quick communication <= 5 minutes -> No strong reason needed! Direct sync */
                   <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800/60 text-xs flex items-center gap-2">
                     <CheckCircle2 size={16} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
                     <div>
@@ -1149,8 +1170,8 @@ Format as clean professional executive summary text without bullet points or pre
                       </span>
                       <p className="text-[11px] text-emerald-800 dark:text-emerald-300">
                         {isUrdu
-                          ? `دورانیہ (${durationMinutes} منٹ) 10 منٹ سے کم ہے۔ کسی پروف لنک یا اضافی وجہ کی ضرورت نہیں، لاگ براہِ راست شیٹ میں سنک ہو جائے گا۔`
-                          : `Duration is under 10 minutes (${durationMinutes} mins). No proof link or justification required; syncs directly to sheet.`}
+                          ? `دورانیہ (${durationMinutes} منٹ) 5 منٹ سے کم ہے۔ کسی پروف لنک یا اضافی وجہ کی ضرورت نہیں، لاگ براہِ راست شیٹ میں سنک ہو جائے گا۔`
+                          : `Duration is within 5 minutes (${durationMinutes} mins). No proof link or justification required; syncs directly to sheet.`}
                       </p>
                     </div>
                   </div>

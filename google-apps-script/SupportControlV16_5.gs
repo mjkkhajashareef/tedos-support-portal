@@ -154,6 +154,17 @@ function checkSyncPolicy(sheet, row, headers) {
   let durationMins = 0;
   if (startTime instanceof Date && endTime instanceof Date) {
     durationMins = Math.floor(Math.abs(endTime - startTime) / 60000);
+  } else {
+    const parseTimeMins_ = function(v) {
+      if (v instanceof Date) return v.getHours() * 60 + v.getMinutes();
+      const m = String(v || "").trim().match(/^(\d{1,2}):(\d{2})/);
+      return m ? (parseInt(m[1], 10) * 60 + parseInt(m[2], 10)) : -1;
+    };
+    const sMins = parseTimeMins_(startTime);
+    const eMins = parseTimeMins_(endTime);
+    if (sMins >= 0 && eMins >= 0) {
+      durationMins = eMins >= sMins ? (eMins - sMins) : ((24 * 60 - sMins) + eMins);
+    }
   }
 
   if (proofLink === "") {
@@ -569,6 +580,14 @@ function doGet(e) {
       const row = values[i];
       if (!row[0] && !row[1]) continue;
 
+      const formatSupportDate_ = function(val) {
+        if (!val) return '';
+        if (val instanceof Date && !isNaN(val.getTime())) {
+          return Utilities.formatDate(val, "Asia/Kolkata", "yyyy-MM-dd");
+        }
+        return String(val).trim();
+      };
+
       clients.push({
         teId:            String(row[0] || '').trim(),
         name:            String(row[1] || '').trim(),
@@ -583,10 +602,16 @@ function doGet(e) {
         softwareUrl:     String(row[10] || '').trim(),
         status:          String(row[11] || 'Connected').trim(),
         softwareUsage:   String(row[12] || '').trim(),
-        lastCallDate:    row[14] || '',
-        nextFollowUpDate: row[16] || '',
+        reasonNotUsing:  String(row[13] || '').trim(),
+        lastCallDate:    formatSupportDate_(row[14]),
+        callStatus:      String(row[15] || '').trim(),
+        nextFollowUpDate: formatSupportDate_(row[16]),
+        previousCallDate: formatSupportDate_(row[17]),
         lastWorkSummary: String(row[18] || '').trim(),
+        kpiPercent:      row[19] || '',
         satisfaction:    String(row[20] || '').trim(),
+        monthlyIncentive: row[21] || '',
+        nextFollowUpStatus: String(row[22] || '').trim(),
         managerNotes:    String(row[23] || '').trim()
       });
     }
@@ -608,13 +633,21 @@ function doPost(e) {
   try {
     lock.waitLock(12000);
     const raw = e && e.postData ? e.postData.contents : "{}";
-    const data = JSON.parse(raw);
+    const parsed = JSON.parse(raw);
+    const data = (parsed && parsed.body && typeof parsed.body === "object")
+      ? Object.assign({}, parsed.body, { action: parsed.action || parsed.body.action })
+      : parsed;
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const action = String(data.action || (e && e.parameter && e.parameter.action) || "addWorkLog").trim();
 
-    // Ticket Raise -> "Ticket Rase" / "Form responses 1"
+    // Ticket Raise / Response Update -> "Ticket Rase" / "Form responses 1" + Follow-up Tracker sync
     if (action === "raiseTicket" || action === "syncTicketResponse1" || data.targetSheet === "Ticket Rase" || data.targetSheet === "Form responses 1") {
       return jsonSupportResponse_(handleSupportRaiseTicket_(ss, data));
+    }
+
+    // Ultimate Follow-Up Outcome Sync -> Daily Work Log / Support Clients + Follow-up Tracker
+    if (action === "syncUltimateFollowUp") {
+      return jsonSupportResponse_(handleSupportSyncFollowUp_(ss, data));
     }
 
     // Shift Logs -> "Shift_Logs"
@@ -622,8 +655,8 @@ function doPost(e) {
       return jsonSupportResponse_(handleSupportSyncShift_(ss, data));
     }
 
-    // Update Proof Link on Daily Work Log
-    if (action === "updateWorkLogProof" && data.id) {
+    // Update Proof Link / Manager Remark / COO Remark on existing Daily Work Log row (TE ID + Date + Start Time)
+    if (action === "updateWorkLogProof" && (data.id || data.teId || data["TE ID (Mapping Key)"])) {
       return jsonSupportResponse_(handleSupportUpdateProof_(ss, data));
     }
 
@@ -649,34 +682,67 @@ function doPost(e) {
     const lastCol = Math.max(sheet.getLastColumn(), 19);
     const newRow = new Array(lastCol).fill("");
 
-    newRow[(headers["Date"] || 1) - 1]                   = data.date || Utilities.formatDate(new Date(), "Asia/Kolkata", "yyyy-MM-dd");
-    newRow[(headers["Support Name"] || 2) - 1]           = data.supportName || data.executiveName || "Executive";
-    newRow[(headers["Issue Category"] || 3) - 1]         = data.issueCategory || data.workType || "Technical Support";
-    newRow[(headers["TE ID (Mapping Key)"] || 4) - 1]    = data.teId || "";
-    newRow[(headers["Client Name"] || 5) - 1]            = data.clientName || "";
-    newRow[(headers["Work Type"] || 6) - 1]              = data.workType || "Support";
-    newRow[(headers["Status"] || 7) - 1]                 = data.status || "Connected";
-    newRow[(headers["Summary"] || 8) - 1]                = data.summary || "";
-    newRow[(headers["Proof Link"] || 9) - 1]             = data.proofLink || "";
-    newRow[(headers["Start Time"] || 10) - 1]            = data.startTime || Utilities.formatDate(new Date(), "Asia/Kolkata", "HH:mm:ss");
-    newRow[(headers["End Time"] || 11) - 1]              = data.endTime || "";
-    newRow[(headers["Duration"] || 12) - 1]              = data.duration || "PT00H15M00.000S";
-    newRow[(headers["Remarks Client"] || 13) - 1]        = data.remarksClient || "";
-    newRow[(headers["Sync Status"] || 14) - 1]           = "Synced";
-    newRow[(headers["Next Follow-up Date"] || 15) - 1]   = data.nextFollowUpDate || "";
-    newRow[(headers["⚠️ Action Required"] || headers["Action Required"] || 16) - 1] = "✅ Clear";
-    newRow[(headers["Manager Remark"] || 17) - 1]        = data.managerRemark || "";
-    newRow[(headers["COO Remark"] || 18) - 1]            = data.cooRemark || "";
-    newRow[(headers["Note"] || headers["Note Support Exicative"] || 19) - 1] = data.note || "";
+    const rowDate        = data.date || data["Date"] || Utilities.formatDate(new Date(), "Asia/Kolkata", "yyyy-MM-dd");
+    const rowSupport     = data.supportName || data.executiveName || data["Support Name"] || "Executive";
+    const rowCategory    = data.issueCategory || data.category || data["Issue Category"] || data.workType || "Technical Support";
+    const rowTeId        = data.teId || data["TE ID (Mapping Key)"] || "";
+    const rowClient      = data.clientName || data["Client Name"] || "";
+    const rowWorkType    = data.workType || data["Work Type"] || "Support";
+    const rowStatus      = data.status || data["Status"] || "Connected";
+    const rowSummary     = data.summary || data.details || data["Summary"] || "";
+    const rowProof       = data.proofLink || data["Proof Link"] || "";
+    const rowStart       = data.startTime || data["Start Time"] || Utilities.formatDate(new Date(), "Asia/Kolkata", "HH:mm:ss");
+    const rowEnd         = data.endTime || data["End Time"] || "";
+    const rowDuration    = data.duration || data["Duration"] || "PT00H15M00.000S";
+    const rowRemarks     = data.remarksClient || data["Remarks Client"] || "";
+    const rowNextFup     = data.nextFollowUpDate || data["Next Follow-up Date"] || "";
+    const rowActionReq   = data.actionRequired || data["⚠️ Action Required"] || "✅ Clear";
+    const rowMgrRemark   = data.managerRemark || data["Manager Remark"] || "";
+    const rowCooRemark   = data.cooRemark || data["COO Remark"] || "";
+    const rowNote        = data.note || data["Note"] || data.saadNote || data.internalNote || "";
+
+    newRow[(headers["Date"] || 1) - 1]                   = rowDate;
+    newRow[(headers["Support Name"] || 2) - 1]           = rowSupport;
+    newRow[(headers["Issue Category"] || 3) - 1]         = rowCategory;
+    newRow[(headers["TE ID (Mapping Key)"] || 4) - 1]    = rowTeId;
+    newRow[(headers["Client Name"] || 5) - 1]            = rowClient;
+    newRow[(headers["Work Type"] || 6) - 1]              = rowWorkType;
+    newRow[(headers["Status"] || 7) - 1]                 = rowStatus;
+    newRow[(headers["Summary"] || 8) - 1]                = rowSummary;
+    newRow[(headers["Proof Link"] || 9) - 1]             = rowProof;
+    newRow[(headers["Start Time"] || 10) - 1]            = rowStart;
+    newRow[(headers["End Time"] || 11) - 1]              = rowEnd;
+    newRow[(headers["Duration"] || 12) - 1]              = rowDuration;
+    newRow[(headers["Remarks Client"] || 13) - 1]        = rowRemarks;
+    newRow[(headers["Sync Status"] || 14) - 1]           = "Pending";
+    newRow[(headers["Next Follow-up Date"] || 15) - 1]   = rowNextFup;
+    newRow[(headers["⚠️ Action Required"] || headers["Action Required"] || 16) - 1] = rowActionReq;
+    newRow[(headers["Manager Remark"] || 17) - 1]        = rowMgrRemark;
+    newRow[(headers["COO Remark"] || 18) - 1]            = rowCooRemark;
+    newRow[(headers["Note"] || headers["Note Support Exicative"] || 19) - 1] = rowNote;
 
     sheet.appendRow(newRow);
+    const appendedRow = sheet.getLastRow();
 
-    if (data.teId) {
-      updateSupportClientsFromAPI(ss, data);
+    // Enforce V16.4 proof policy (duplicate proof link check, >5m rule, Manager/COO remark override)
+    if (Number(data.durationMinutes) <= 5 && !rowMgrRemark && !rowCooRemark && !rowProof) {
+      sheet.getRange(appendedRow, headers["Sync Status"] || 14).setValue("Synced");
+      if (rowTeId) updateSupportClientsFromAPI(ss, Object.assign({}, data, { teId: rowTeId, date: rowDate, status: rowStatus, summary: rowSummary, nextFollowUpDate: rowNextFup }));
+    } else {
+      checkSyncPolicy(sheet, appendedRow, headers);
+      if (rowTeId && String(sheet.getRange(appendedRow, headers["Sync Status"] || 14).getValue()).indexOf("Synced") !== -1) {
+        updateSupportClientsFromAPI(ss, Object.assign({}, data, { teId: rowTeId, date: rowDate, status: rowStatus, summary: rowSummary, nextFollowUpDate: rowNextFup }));
+      }
+    }
+
+    if (rowNextFup) {
+      try { syncFollowupTracker(); } catch (_e) {}
     }
 
     return jsonSupportResponse_({
       success: true,
+      row: appendedRow,
+      syncStatus: sheet.getRange(appendedRow, headers["Sync Status"] || 14).getValue(),
       message: "Logged successfully to Daily Work Log"
     });
   } catch (err) {
@@ -693,11 +759,32 @@ function jsonSupportResponse_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
 
+function normalizeSupportDateKey_(val) {
+  if (!val) return "";
+  if (val instanceof Date && !isNaN(val.getTime())) {
+    return Utilities.formatDate(val, "Asia/Kolkata", "yyyy-MM-dd");
+  }
+  return String(val).trim().substring(0, 10);
+}
+
+function normalizeSupportTimeKey_(val) {
+  if (!val) return "";
+  if (val instanceof Date && !isNaN(val.getTime())) {
+    return Utilities.formatDate(val, "Asia/Kolkata", "HH:mm");
+  }
+  const m = String(val).trim().match(/(\d{1,2}):(\d{2})/);
+  if (!m) return String(val).trim();
+  return ("0" + m[1]).slice(-2) + ":" + m[2];
+}
+
 function updateSupportClientsFromAPI(ss, data) {
   const clientSheet = ss.getSheetByName("Support Clients");
   if (!clientSheet) return;
 
-  const finder = clientSheet.getRange("A:A").createTextFinder(String(data.teId).trim()).matchEntireCell(true).findNext();
+  const teId = String(data.teId || data["TE ID (Mapping Key)"] || "").trim();
+  if (!teId) return;
+
+  const finder = clientSheet.getRange("A:A").createTextFinder(teId).matchEntireCell(true).findNext();
   if (finder) {
     const r = finder.getRow();
     if (data.date) {
@@ -712,11 +799,12 @@ function updateSupportClientsFromAPI(ss, data) {
     if (data.nextFollowUpDate) clientSheet.getRange(r, 17).setValue(data.nextFollowUpDate);
     if (data.summary)          clientSheet.getRange(r, 19).setValue(data.summary);
     if (data.softwareUsage)    clientSheet.getRange(r, 13).setValue(data.softwareUsage);
+    if (data.remarksClient)    clientSheet.getRange(r, 14).setValue(data.remarksClient);
   }
 }
 
 function handleSupportRaiseTicket_(ss, d) {
-  const sheetName = d.targetSheet === "Ticket Rase"
+  const sheetName = (d.targetSheet === "Ticket Rase" || ss.getSheetByName("Ticket Rase"))
     ? (ss.getSheetByName("Ticket Rase") ? "Ticket Rase" : "Form responses 1")
     : "Form responses 1";
   let sheet = ss.getSheetByName(sheetName);
@@ -728,16 +816,115 @@ function handleSupportRaiseTicket_(ss, d) {
       "Attachment / Proof Link", "Resolution Summary", "Updated Date", "Ultimate Response 1"
     ]);
   }
+
   const ticketId = String(d.id || d.ticketId || "TKT-" + Date.now()).trim();
-  sheet.appendRow([
-    new Date(), ticketId, d.clientName || "", d.teId || "", d.issueCategory || "",
-    d.issueDescription || d.summary || "", d.priority || "High", d.status || "In Progress",
-    d.raisedFrom || d.raisedBy || "Support Team", d.assignedExecutive || d.raisedTo || "COO",
-    d.attachmentUrl || d.proofLink || "", d.resolutionSummary || "",
-    d.date || Utilities.formatDate(new Date(), "Asia/Kolkata", "yyyy-MM-dd"),
-    d.ultimateResponse1 || ("[TICKET " + ticketId + "] " + (d.clientName || ""))
-  ]);
-  return { success: true, ticketId, sheet: sheetName };
+  const updatedDate = d.date || Utilities.formatDate(new Date(), "Asia/Kolkata", "yyyy-MM-dd");
+  const resp1 = d.ultimateResponse1 || d.response1 || ("[TICKET " + ticketId + "] " + (d.clientName || "") + " - " + (d.status || "Updated"));
+
+  let matchedRow = -1;
+  if (sheet.getLastRow() >= 2) {
+    const finder = sheet.getRange("B:B").createTextFinder(ticketId).matchEntireCell(true).findNext();
+    if (finder && finder.getRow() >= 2) matchedRow = finder.getRow();
+  }
+
+  if (matchedRow !== -1) {
+    if (d.status) sheet.getRange(matchedRow, 8).setValue(d.status);
+    if (d.priority) sheet.getRange(matchedRow, 7).setValue(d.priority);
+    if (d.assignedExecutive || d.raisedTo) sheet.getRange(matchedRow, 10).setValue(d.assignedExecutive || d.raisedTo);
+    if (d.attachmentUrl || d.proofLink) sheet.getRange(matchedRow, 11).setValue(d.attachmentUrl || d.proofLink);
+    if (d.resolutionSummary) sheet.getRange(matchedRow, 12).setValue(d.resolutionSummary);
+    sheet.getRange(matchedRow, 13).setValue(updatedDate);
+    sheet.getRange(matchedRow, 14).setValue(resp1);
+  } else {
+    sheet.appendRow([
+      new Date(), ticketId, d.clientName || "", d.teId || "", d.issueCategory || "",
+      d.issueDescription || d.summary || "", d.priority || "High", d.status || "In Progress",
+      d.raisedFrom || d.raisedBy || "Support Team", d.assignedExecutive || d.raisedTo || "COO",
+      d.attachmentUrl || d.proofLink || "", d.resolutionSummary || "",
+      updatedDate,
+      resp1
+    ]);
+  }
+
+  try { syncFollowupTracker(); } catch (_e) {}
+  return { success: true, ticketId, sheet: sheetName, updatedRow: matchedRow !== -1 ? matchedRow : sheet.getLastRow() };
+}
+
+function handleSupportSyncFollowUp_(ss, d) {
+  const teId = String(d.teId || d["TE ID (Mapping Key)"] || "").trim();
+  const fupDate = d.date || Utilities.formatDate(new Date(), "Asia/Kolkata", "yyyy-MM-dd");
+  const nextFup = d.nextFollowUpDate || d.scheduledDate || d["Next Follow-up Date"] || "";
+  const status = d.status || "Follow-up Scheduled";
+  const summary = d.summary || d.reason || "";
+  const supportName = d.supportName || d.executiveName || "Support Team";
+  const startTime = d.startTime || d.scheduledTime || "11:00";
+
+  if (teId) {
+    updateSupportClientsFromAPI(ss, {
+      teId: teId,
+      date: fupDate,
+      status: status,
+      nextFollowUpDate: nextFup,
+      summary: summary,
+      softwareUsage: d.softwareUsage || "",
+      remarksClient: d.remarksClient || d.remarks || ""
+    });
+  }
+
+  const workLogSheet = ss.getSheetByName("Daily Work Log");
+  if (workLogSheet && teId) {
+    const headers = getHeaderMap(workLogSheet, 2);
+    const colDate = headers["Date"] || 1;
+    const colTe = headers["TE ID (Mapping Key)"] || 4;
+    const colStart = headers["Start Time"] || 10;
+    const colStatus = headers["Status"] || 7;
+    const colSum = headers["Summary"] || 8;
+    const colRemarks = headers["Remarks Client"] || 13;
+    const colNext = headers["Next Follow-up Date"] || 15;
+    let targetRow = -1;
+
+    if (workLogSheet.getLastRow() >= 3) {
+      const vals = workLogSheet.getRange(3, 1, workLogSheet.getLastRow() - 2, Math.max(colTe, colStart, colDate)).getValues();
+      const targetDate = normalizeSupportDateKey_(fupDate);
+      const targetTime = normalizeSupportTimeKey_(startTime);
+      for (let i = vals.length - 1; i >= 0; i--) {
+        const rTe = String(vals[i][colTe - 1] || "").trim();
+        const rDate = normalizeSupportDateKey_(vals[i][colDate - 1]);
+        const rTime = normalizeSupportTimeKey_(vals[i][colStart - 1]);
+        if (rTe === teId && rDate === targetDate && (!targetTime || rTime === targetTime)) {
+          targetRow = i + 3;
+          break;
+        }
+      }
+    }
+
+    if (targetRow !== -1) {
+      if (status) workLogSheet.getRange(targetRow, colStatus).setValue(status);
+      if (summary) workLogSheet.getRange(targetRow, colSum).setValue(summary);
+      if (nextFup) workLogSheet.getRange(targetRow, colNext).setValue(nextFup);
+      if (d.remarksClient || d.remarks) workLogSheet.getRange(targetRow, colRemarks).setValue(d.remarksClient || d.remarks);
+    } else {
+      const lastCol = Math.max(workLogSheet.getLastColumn(), 19);
+      const row = new Array(lastCol).fill("");
+      row[(headers["Date"] || 1) - 1] = fupDate;
+      row[(headers["Support Name"] || 2) - 1] = supportName;
+      row[(headers["Issue Category"] || 3) - 1] = "Follow-up Call";
+      row[(headers["TE ID (Mapping Key)"] || 4) - 1] = teId;
+      row[(headers["Client Name"] || 5) - 1] = d.clientName || "";
+      row[(headers["Work Type"] || 6) - 1] = "Follow-up";
+      row[(headers["Status"] || 7) - 1] = status;
+      row[(headers["Summary"] || 8) - 1] = summary;
+      row[(headers["Start Time"] || 10) - 1] = startTime;
+      row[(headers["Remarks Client"] || 13) - 1] = d.remarksClient || d.remarks || "";
+      row[(headers["Sync Status"] || 14) - 1] = "Synced";
+      row[(headers["Next Follow-up Date"] || 15) - 1] = nextFup;
+      row[(headers["⚠️ Action Required"] || headers["Action Required"] || 16) - 1] = "✅ Clear";
+      workLogSheet.appendRow(row);
+    }
+  }
+
+  try { syncFollowupTracker(); } catch (_e) {}
+  return { success: true, teId: teId, nextFollowUpDate: nextFup, message: "Follow-up synced & tracker updated" };
 }
 
 function handleSupportSyncShift_(ss, d) {
@@ -758,20 +945,86 @@ function handleSupportUpdateProof_(ss, d) {
   const sheet = ss.getSheetByName("Daily Work Log");
   if (!sheet || sheet.getLastRow() < 3) return { success: false, error: "Daily Work Log empty" };
   const headers = getHeaderMap(sheet, 2);
-  const colTe = headers["TE ID (Mapping Key)"] || 4;
-  const colProof = headers["Proof Link"] || 9;
-  const colMgr = headers["Manager Remark"] || 17;
-  const vals = sheet.getRange(3, 1, sheet.getLastRow() - 2, Math.max(colTe, colProof)).getValues();
+  const colDate    = headers["Date"] || 1;
+  const colTe      = headers["TE ID (Mapping Key)"] || 4;
+  const colStatus  = headers["Status"] || 7;
+  const colProof   = headers["Proof Link"] || 9;
+  const colStart   = headers["Start Time"] || 10;
+  const colRemarks = headers["Remarks Client"] || 13;
+  const colMgr     = headers["Manager Remark"] || 17;
+  const colCoo     = headers["COO Remark"] || 18;
+  const colNote    = headers["Note"] || headers["Note Support Exicative"] || 19;
+
+  const targetTe = String(d.teId || d.matchTeId || d["TE ID (Mapping Key)"] || d.searchKey || d.id || "").trim();
+  const targetDate = normalizeSupportDateKey_(d.date || d.matchDate || d["Date"]);
+  const targetStart = normalizeSupportTimeKey_(d.startTime || d["Start Time"]);
+  const maxCol = Math.max(colDate, colTe, colProof, colStart, colMgr, colCoo);
+  const vals = sheet.getRange(3, 1, sheet.getLastRow() - 2, maxCol).getValues();
+
+  let exactThreeKeyRow = -1;
+  let teDateFallbackRow = -1;
+  let teOnlyFallbackRow = -1;
+
   for (let i = vals.length - 1; i >= 0; i--) {
-    if (String(vals[i][colTe - 1] || "").trim() === String(d.teId || d.id).trim()) {
-      const r = i + 3;
-      if (d.proofLink) sheet.getRange(r, colProof).setValue(d.proofLink);
-      if (d.managerRemark) sheet.getRange(r, colMgr).setValue(d.managerRemark);
-      checkSyncPolicy(sheet, r, headers);
-      return { success: true, row: r, message: "Proof link updated & policy checked" };
+    const rowTe = String(vals[i][colTe - 1] || "").trim();
+    if (!targetTe || rowTe !== targetTe) continue;
+    const rowDate = normalizeSupportDateKey_(vals[i][colDate - 1]);
+    const rowStart = normalizeSupportTimeKey_(vals[i][colStart - 1]);
+
+    if (targetDate && targetStart && rowDate === targetDate && rowStart === targetStart) {
+      exactThreeKeyRow = i + 3;
+      break;
+    }
+    if (teDateFallbackRow === -1 && targetDate && rowDate === targetDate) {
+      teDateFallbackRow = i + 3;
+    }
+    if (teOnlyFallbackRow === -1) {
+      teOnlyFallbackRow = i + 3;
     }
   }
-  return { success: false, error: "Work log row not found" };
+
+  const matchedRow = exactThreeKeyRow !== -1
+    ? exactThreeKeyRow
+    : (teDateFallbackRow !== -1 ? teDateFallbackRow : teOnlyFallbackRow);
+
+  if (matchedRow === -1) {
+    return { success: false, error: "Work log row not found for TE ID + Date + Start Time" };
+  }
+
+  const proofVal = d.proofLink || d["Proof Link"];
+  const mgrVal = d.managerRemark || d["Manager Remark"];
+  const cooVal = d.cooRemark || d["COO Remark"];
+
+  if (proofVal !== undefined && proofVal !== "") {
+    sheet.getRange(matchedRow, colProof).setValue(proofVal);
+    sheet.getRange(matchedRow, colProof).setBackground(null);
+  }
+  if (mgrVal !== undefined && mgrVal !== "") {
+    sheet.getRange(matchedRow, colMgr).setValue(mgrVal);
+  }
+  if (cooVal !== undefined && cooVal !== "") {
+    sheet.getRange(matchedRow, colCoo).setValue(cooVal);
+  }
+  if ((mgrVal && String(mgrVal).trim()) || (cooVal && String(cooVal).trim() && String(cooVal).indexOf("Duplicate") === -1)) {
+    sheet.getRange(matchedRow, colProof).setBackground(null);
+  }
+  if (d.remarksClient || d["Remarks Client"]) {
+    sheet.getRange(matchedRow, colRemarks).setValue(d.remarksClient || d["Remarks Client"]);
+  }
+  if (d.status || d["Status"]) {
+    sheet.getRange(matchedRow, colStatus).setValue(d.status || d["Status"]);
+  }
+  if (d.note || d["Note"] || d.saadNote || d.internalNote) {
+    sheet.getRange(matchedRow, colNote).setValue(d.note || d["Note"] || d.saadNote || d.internalNote);
+  }
+
+  checkSyncPolicy(sheet, matchedRow, headers);
+  return {
+    success: true,
+    row: matchedRow,
+    matchedBy: exactThreeKeyRow !== -1 ? "TE ID + Date + Start Time" : (teDateFallbackRow !== -1 ? "TE ID + Date" : "TE ID"),
+    message: "Proof link & remarks updated on existing row & policy checked"
+  };
 }
 
 function handleSupportOnboardClient_(ss, d) {

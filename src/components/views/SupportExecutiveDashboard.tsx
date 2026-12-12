@@ -28,7 +28,7 @@ import {
 import { TicketStatus, ModuleId, WorkLogEntry } from '../../types';
 import { PendingProofLinksBanner } from '../common/PendingProofLinksBanner';
 import { QuickLinksGrid } from '../common/QuickLinksGrid';
-import { isValidProofLink, isLogPendingProof } from '../../utils/helpers';
+import { isValidProofLink, isLogPendingProof, checkDuplicateProofLink } from '../../utils/helpers';
 
 export const SupportExecutiveDashboard: React.FC = () => {
   const {
@@ -122,6 +122,16 @@ export const SupportExecutiveDashboard: React.FC = () => {
         [log.id]: isUrdu
           ? 'غلط لنک! درست ریکارڈنگ لنک (Google Meet، Drive، Zoom، Loom وغیرہ) درج کریں۔'
           : 'Invalid link! Enter a valid Google Meet, Drive, Zoom, Loom, or web URL.'
+      }));
+      return;
+    }
+
+    if (checkDuplicateProofLink(rawUrl, Array.from(combinedLogsMap.values()), log.id)) {
+      setErrorMessages((prev) => ({
+        ...prev,
+        [log.id]: isUrdu
+          ? 'ڈپلیکیٹ پروف لنک! یہ لنک پہلے سے کسی دوسرے لاگ میں درج ہے۔'
+          : 'Duplicate Proof Link! This URL is already used on another log.'
       }));
       return;
     }

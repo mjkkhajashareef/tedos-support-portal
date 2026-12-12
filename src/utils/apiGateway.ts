@@ -5,6 +5,7 @@
 
 import { SupportClient, Ticket, WorkLogEntry, FollowUpTracker, AppNotification, User, UserCreate, UserUpdate } from '../types';
 import { GOOGLE_APPS_SCRIPT_WEB_APP_URL } from '../config/appConfig';
+import { resolveGasActionForRoute, serializeWorkLogToV16_4Headers } from './gasHeaderMapper';
 
 /**
  * Enterprise Environment Enum
@@ -150,28 +151,50 @@ export interface CreateTicketRequest {
 
 export interface UpdateTicketRequest {
   ticketId: string;
+  id?: string;
+  teId?: string;
+  clientName?: string;
+  issueCategory?: string;
   status?: Ticket['status'];
   priority?: Ticket['priority'];
   assignedExecutive?: string;
   resolutionSummary?: string;
+  attachmentUrl?: string;
+  ultimateResponse1?: string;
+  targetSheet?: string;
   closedDate?: string;
 }
 
 export interface SaveWorkLogRequest {
+  id?: string;
   ticketId: string;
   clientId: string;
   clientName: string;
   teId: string;
+  date?: string;
+  supportName?: string;
+  executiveName?: string;
   category: string;
+  issueCategory?: string;
+  workType?: string;
   details: string;
   status: string;
+  startTime?: string;
+  endTime?: string;
+  duration?: string;
   durationMinutes: number;
+  proofLink?: string;
   nextFollowUpDate?: string;
   remarks?: string;
+  remarksClient?: string;
+  managerRemark?: string;
+  cooRemark?: string;
+  note?: string;
   priority: 'Low' | 'Medium' | 'High' | 'Critical';
 }
 
 export interface ScheduleFollowUpRequest {
+  id?: string;
   ticketId: string;
   clientId: string;
   clientName: string;
@@ -179,8 +202,10 @@ export interface ScheduleFollowUpRequest {
   executiveName: string;
   scheduledDate: string;
   scheduledTime: string;
+  status?: string;
   priority: 'Low' | 'Medium' | 'High' | 'Critical';
   reason: string;
+  remarks?: string;
   nextAction?: string;
 }
 
@@ -715,8 +740,10 @@ export class AppsScriptHttpAdapter implements IAppsScriptAdapter {
 
     const { timestamp, nonce, signature } = await this.prepareRequest('GET', path, null, security);
 
-    // Append security parameters to query string for Apps Script doGet mapping
+    // Append security parameters + V16.4 action mapping to query string for Apps Script doGet
+    const gasAction = resolveGasActionForRoute('GET', path);
     const params = new URLSearchParams();
+    params.append('action', gasAction);
     params.append('path', path);
     params.append('apiKey', this.apiKey);
     params.append('apiVersion', security.apiVersion || 'v1');
@@ -832,13 +859,20 @@ export class AppsScriptHttpAdapter implements IAppsScriptAdapter {
       throw new Error("Apps Script Web App URL is not configured. Please enter your Web App URL in settings.");
     }
 
-    const { headers } = await this.prepareRequest(method, path, payload, security);
+    const gasAction = resolveGasActionForRoute(method, path, payload || undefined);
+    const normalizedBody =
+      gasAction === 'addWorkLog' || gasAction === 'updateWorkLogProof'
+        ? serializeWorkLogToV16_4Headers({ ...(payload || {}), action: gasAction })
+        : { ...(payload || {}), action: gasAction };
+
+    const { headers } = await this.prepareRequest(method, path, normalizedBody, security);
 
     const tunnelPayload = {
+      action: gasAction,
       method: method,
       path: path,
       headers: headers,
-      body: payload
+      body: normalizedBody
     };
 
     const normalizeResponse = (parsed: any): ApiResponse<TResponse> => {

@@ -42,6 +42,10 @@ export const FORBIDDEN_FORMULA_COLUMNS_BY_TAB: Record<string, readonly string[]>
   "KPI Dashboard": [],
   "Add-on & Web Services": [],
   "Support Clients": ["T", "V", "W"],
+  "Daily Work Log": [],
+  "Ticket Rase": [],
+  "Form responses 1": [],
+  "Shift_Logs": [],
 };
 
 export const FORBIDDEN_FORMULA_COL_NUMBERS_BY_TAB: Record<string, readonly number[]> = {
@@ -55,6 +59,10 @@ export const FORBIDDEN_FORMULA_COL_NUMBERS_BY_TAB: Record<string, readonly numbe
   "KPI Dashboard": [],
   "Add-on & Web Services": [],
   "Support Clients": [20, 22, 23],
+  "Daily Work Log": [],
+  "Ticket Rase": [],
+  "Form responses 1": [],
+  "Shift_Logs": [],
 };
 
 export function stripFormulaColumns(payload: Record<string, any>, sheetTab?: string): Record<string, any> {

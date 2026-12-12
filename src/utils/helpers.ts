@@ -5,6 +5,7 @@
 
 import { ACTIVE_CONFIG, ACTIVE_ENV, CONFIG } from '../config/appConfig';
 import { SupportClient, ClientLifecycleStatus, WorkLogEntry } from '../types';
+import { V16_4_PROOF_POLICY, evaluateWorkLogProofPolicy } from '../config/sheetsContract';
 
 /**
  * ----------------------------------------------------
@@ -482,7 +483,7 @@ export const getLocalDateOffsetString = (daysDelta: number, baseDate: Date = new
 
 /**
  * Single authoritative predicate for whether a work log requires a pending proof link.
- * Enforces TE 10-minute rule, ignores manager-approved logs, and isolates Support Executives to own logs.
+ * Enforces V16.4 5-minute rule, Manager/COO remark override, and isolates Support Executives to own logs.
  */
 export const isLogPendingProof = (
   log: WorkLogEntry | null | undefined,
@@ -491,8 +492,16 @@ export const isLogPendingProof = (
   if (!log) return false;
   if (log.approvalStatus === 'Approved' || log.approvalStatus === 'Rejected') return false;
 
+  const managerRem = (log.managerRemark || '').trim();
+  const cooRem = (log.cooRemark || '').trim();
+  if (managerRem || (cooRem && !cooRem.toLowerCase().includes('duplicate proof link'))) {
+    return false;
+  }
+
   const rawProof = (log.proofLink || '').trim();
+  const isDuplicateFlag = (log.flagReason || '').toLowerCase().includes('duplicate') || cooRem.toLowerCase().includes('duplicate');
   if (
+    !isDuplicateFlag &&
     rawProof &&
     (/\b(approved|done|ok)\b/i.test(rawProof) ||
       rawProof.includes('Approved by') ||
@@ -515,10 +524,23 @@ export const isLogPendingProof = (
   }
 
   const duration = Number(log.durationMinutes) || 0;
-  if (duration <= 10) return false;
+  if (duration <= V16_4_PROOF_POLICY.maxMinutesWithoutProofLink && !isDuplicateFlag) return false;
 
-  if (log.isProofPending === true || rawProof === 'PENDING') return true;
+  if (isDuplicateFlag || log.isProofPending === true || rawProof === 'PENDING') return true;
   return !rawProof || !isValidProofLink(rawProof);
+};
+
+export const checkDuplicateProofLink = (
+  proofUrl: string,
+  allLogs: Array<{ id?: string; proofLink?: string }>,
+  currentLogId?: string
+): boolean => {
+  return evaluateWorkLogProofPolicy({
+    durationMinutes: 10,
+    proofLink: proofUrl,
+    currentLogId,
+    existingLogs: allLogs,
+  }).isDuplicate;
 };
 
 /**
@@ -960,10 +982,24 @@ export const postWorkLogToGAS = async (
     (effectivePayload as any)['Google Meet Link'] = effectiveProofLink;
   }
 
-  // 10-Minute Proof Policy:
-  // Calls <= 10 mins do not require proof and must NOT be marked PENDING in sheet!
+  // Normalize V16.4 Daily Work Log exact header aliases
+  (effectivePayload as any)['Date'] = effectivePayload.date || (effectivePayload as any)['Date'] || '';
+  (effectivePayload as any)['Issue Category'] = effectivePayload.issueCategory || (effectivePayload as any).category || '';
+  (effectivePayload as any)['TE ID (Mapping Key)'] = effectivePayload.teId || '';
+  (effectivePayload as any)['Client Name'] = effectivePayload.clientName || '';
+  (effectivePayload as any)['Work Type'] = effectivePayload.workType || '';
+  (effectivePayload as any)['Status'] = effectivePayload.status || '';
+  (effectivePayload as any)['Start Time'] = effectivePayload.startTime || '';
+  (effectivePayload as any)['End Time'] = effectivePayload.endTime || '';
+  (effectivePayload as any)['Duration'] = effectivePayload.duration || '';
+  (effectivePayload as any)['Remarks Client'] = effectivePayload.remarksClient || (effectivePayload as any).remarks || '';
+  (effectivePayload as any)['COO Remark'] = effectivePayload.cooRemark || (effectivePayload as any)['COO Remark'] || '';
+  (effectivePayload as any)['Note'] = effectivePayload.note || effectivePayload.saadNote || effectivePayload.internalNote || '';
+
+  // V16.4 5-Minute Proof Policy:
+  // Sessions <= 5 mins do not require proof and must NOT be marked PENDING in sheet!
   const durationMins = Number(effectivePayload.durationMinutes) || 0;
-  if (durationMins > 0 && durationMins <= 10) {
+  if (durationMins > 0 && durationMins <= V16_4_PROOF_POLICY.maxMinutesWithoutProofLink) {
     if (effectivePayload.proofLink === 'PENDING' || !effectivePayload.proofLink) {
       effectivePayload.proofLink = '';
       (effectivePayload as any)['Proof Link'] = '';
@@ -973,8 +1009,15 @@ export const postWorkLogToGAS = async (
     }
   }
 
-  // If Manager/COO has approved, ensure proofLink column shows approval action instead of PENDING
-  if (effectivePayload.approvalStatus === 'Approved' && (effectivePayload.proofLink === 'PENDING' || !effectivePayload.proofLink)) {
+  // If Manager/COO has approved or left an override remark, sync cleanly instead of PENDING
+  const hasOverrideRemark = Boolean(
+    (effectivePayload.managerRemark || '').trim() ||
+    ((effectivePayload.cooRemark || '').trim() && !(effectivePayload.cooRemark || '').toLowerCase().includes('duplicate'))
+  );
+  if (
+    (effectivePayload.approvalStatus === 'Approved' || hasOverrideRemark) &&
+    (effectivePayload.proofLink === 'PENDING' || !effectivePayload.proofLink)
+  ) {
     const remark = effectivePayload.managerRemark || effectivePayload.cooRemark || effectivePayload.approvalRemark || 'Approved by Manager';
     effectivePayload.proofLink = remark;
     (effectivePayload as any)['Proof Link'] = remark;

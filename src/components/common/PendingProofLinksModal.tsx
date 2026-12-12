@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { WorkLogEntry, UserRole } from '../../types';
-import { isValidProofLink, isLogPendingProof } from '../../utils/helpers';
+import { isValidProofLink, isLogPendingProof, checkDuplicateProofLink } from '../../utils/helpers';
 
 interface PendingProofLinksModalProps {
   isOpen: boolean;
@@ -120,6 +120,16 @@ export const PendingProofLinksModal: React.FC<PendingProofLinksModalProps> = ({
         [log.id]: isUrdu
           ? 'غلط لنک! درست ریکارڈنگ لنک (Google Meet، Drive، Zoom، Loom وغیرہ) درج کریں۔'
           : 'Invalid link! Enter a valid Google Meet, Drive, Zoom, Loom, or web URL.'
+      }));
+      return;
+    }
+
+    if (checkDuplicateProofLink(rawUrl, allLogs, log.id)) {
+      setErrorMessages((prev) => ({
+        ...prev,
+        [log.id]: isUrdu
+          ? 'ڈپلیکیٹ پروف لنک! یہ لنک پہلے سے کسی دوسرے ورک لاگ میں موجود ہے۔'
+          : 'Duplicate Proof Link! This URL is already attached to another work log.'
       }));
       return;
     }
@@ -265,7 +275,7 @@ export const PendingProofLinksModal: React.FC<PendingProofLinksModalProps> = ({
               <p className="text-xs text-md-outline max-w-sm mx-auto">
                 {isUrdu
                   ? 'آپ کے تمام سپورٹ ورک لاگز میں تصدیقی میٹ لنکس کامیابی سے شامل ہیں۔'
-                  : 'Every session exceeding 10 minutes has an attached, verified recording link or approval.'}
+                  : 'Every session exceeding 5 minutes has an attached, verified recording link or approval.'}
               </p>
             </div>
           ) : (

@@ -265,9 +265,13 @@ async function startServer() {
         const execName = entry.executiveName || entry.supportName || (entry as any)['Executive Name'] || (entry as any)['Executive'] || "Support Team";
         const proof = entry.proofLink || (entry as any)['Proof Link'] || (entry as any)['proof_link'] || '';
         const summary = entry.details || entry.summary || '';
+        const action = entry.action || (entry.proofUpdatedAt ? 'updateWorkLogProof' : 'addWorkLog');
         const gasPayload = {
           ...entry,
-          action: entry.action || (entry.proofUpdatedAt ? 'updateWorkLogProof' : 'addWorkLog'),
+          action,
+          targetSheet: 'Daily Work Log',
+          date: entry.date || new Date().toLocaleDateString('en-CA'),
+          'Date': entry.date || new Date().toLocaleDateString('en-CA'),
           supportName: execName,
           executiveName: execName,
           'Support Name': execName,
@@ -276,6 +280,12 @@ async function startServer() {
           'Support Executive': execName,
           'support_name': execName,
           'executive_name': execName,
+          issueCategory: entry.issueCategory || entry.category || 'Technical Support',
+          'Issue Category': entry.issueCategory || entry.category || 'Technical Support',
+          'TE ID (Mapping Key)': entry.teId || '',
+          'Client Name': entry.clientName || '',
+          workType: entry.workType || 'Support',
+          'Work Type': entry.workType || 'Support',
           summary: summary,
           details: summary,
           'Summary': summary,
@@ -285,14 +295,31 @@ async function startServer() {
           'Proof_Link': proof,
           'proof_link': proof,
           startTime: entry.startTime || '09:00',
+          'Start Time': entry.startTime || '09:00',
           endTime: entry.endTime || entry.startTime || '09:15',
+          'End Time': entry.endTime || entry.startTime || '09:15',
           duration: entry.duration || `${entry.durationMinutes || 15} mins`,
+          'Duration': entry.duration || `${entry.durationMinutes || 15} mins`,
+          remarksClient: entry.remarksClient || entry.remarks || '',
+          'Remarks Client': entry.remarksClient || entry.remarks || '',
+          nextFollowUpDate: entry.nextFollowUpDate || '',
+          'Next Follow-up Date': entry.nextFollowUpDate || '',
+          managerRemark: entry.managerRemark || '',
+          'Manager Remark': entry.managerRemark || '',
+          cooRemark: entry.cooRemark || '',
+          'COO Remark': entry.cooRemark || '',
+          note: entry.note || entry.saadNote || entry.internalNote || '',
+          'Note': entry.note || entry.saadNote || entry.internalNote || '',
           status: entry.status || 'Completed',
+          'Status': entry.status || 'Completed',
           approvalStatus: entry.approvalStatus || 'Approved',
-          syncStatus: 'Synchronized'
+          syncStatus: 'Synced'
         };
 
-        const syncRes = await syncPayloadToGAS(gasPayload);
+        const syncRes = await syncPayloadToGAS(gasPayload, {
+          queryAction: action,
+          sheetTab: 'Daily Work Log'
+        });
         sheetSyncResults.push({ id: entry.id, ...syncRes });
       }
 
@@ -1056,18 +1083,23 @@ async function startServer() {
 
       const first = newItems[0];
       const gasResult = first && !first.skipGas
-        ? await syncPayloadToGAS({
-            action: "syncUltimateFollowUp",
-            id: first.id,
-            teId: first.teId,
-            clientName: first.clientName,
-            nextFollowUpDate: first.scheduledDate,
-            startTime: first.scheduledTime || "11:00",
-            status: first.status || "Pending",
-            summary: first.reason,
-            supportName: first.executiveName,
-            remarksClient: first.remarks || ""
-          })
+        ? await syncPayloadToGAS(
+            {
+              action: "syncUltimateFollowUp",
+              id: first.id,
+              teId: first.teId,
+              clientName: first.clientName,
+              date: first.date || new Date().toLocaleDateString("en-CA"),
+              nextFollowUpDate: first.scheduledDate,
+              startTime: first.scheduledTime || "11:00",
+              status: first.status || "Pending",
+              summary: first.reason,
+              supportName: first.executiveName,
+              remarksClient: first.remarks || "",
+              softwareUsage: first.softwareUsage || ""
+            },
+            { queryAction: "syncUltimateFollowUp", sheetTab: "Daily Work Log" }
+          )
         : { sheetSynced: true, sheetMessage: "Saved locally" };
 
       res.json({ success: true, count: updated.length, followUps: updated, ...gasResult });
@@ -1095,18 +1127,23 @@ async function startServer() {
       }
       writeJsonFile(FOLLOWUPS_FILE, updated);
 
-      const gasResult = await syncPayloadToGAS({
-        action: "syncUltimateFollowUp",
-        id: savedItem.id,
-        teId: savedItem.teId,
-        clientName: savedItem.clientName,
-        nextFollowUpDate: savedItem.scheduledDate,
-        startTime: savedItem.scheduledTime || "11:00",
-        status: savedItem.status,
-        summary: savedItem.reason,
-        supportName: savedItem.executiveName,
-        remarksClient: savedItem.remarks || ""
-      });
+      const gasResult = await syncPayloadToGAS(
+        {
+          action: "syncUltimateFollowUp",
+          id: savedItem.id,
+          teId: savedItem.teId,
+          clientName: savedItem.clientName,
+          date: savedItem.date || new Date().toLocaleDateString("en-CA"),
+          nextFollowUpDate: savedItem.scheduledDate,
+          startTime: savedItem.scheduledTime || "11:00",
+          status: savedItem.status,
+          summary: savedItem.reason,
+          supportName: savedItem.executiveName,
+          remarksClient: savedItem.remarks || "",
+          softwareUsage: savedItem.softwareUsage || ""
+        },
+        { queryAction: "syncUltimateFollowUp", sheetTab: "Daily Work Log" }
+      );
 
       res.json({ success: true, followUp: savedItem, ...gasResult });
     } catch (e: any) {
