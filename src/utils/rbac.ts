@@ -300,3 +300,43 @@ export const canAccessModule = (role: UserRole | undefined, moduleId: ModuleId):
 
   return allowedModules.includes(moduleId);
 };
+
+const POST_TRAINING_EDIT_ROLES = new Set<UserRole>([
+  UserRole.DIRECTOR,
+  UserRole.CEO,
+  UserRole.COO,
+  UserRole.SUPPORT_MANAGER,
+  UserRole.OPERATION_MANAGER,
+  UserRole.AI_ADMINISTRATOR
+]);
+
+/**
+ * Returns true when an institution has completed onboarding training or moved to Regular status.
+ * Once true, Support Executives become strictly read-only for configuration, credentials & billing fields.
+ */
+export const isClientPostTrainingLocked = (
+  trainingStage?: string,
+  statusOrUsage?: string
+): boolean => {
+  const stage = String(trainingStage || '').trim().toLowerCase();
+  const status = String(statusOrUsage || '').trim().toLowerCase();
+  return stage === 'completed' || status === 'regular' || status === 'regular user';
+};
+
+/**
+ * Enforces strict Training-Stage edit permissions:
+ * - Director, COO, Support Manager, Operation Manager, AI Admin -> full edit access at all stages.
+ * - Support Executive -> can edit ONLY during Pending / In Progress training; read-only once Completed or Regular.
+ */
+export const canEditClientConfiguration = (
+  role: UserRole | undefined,
+  trainingStage?: string,
+  statusOrUsage?: string
+): boolean => {
+  if (!role) return false;
+  if (POST_TRAINING_EDIT_ROLES.has(role)) return true;
+  if (role === UserRole.SUPPORT_EXECUTIVE) {
+    return !isClientPostTrainingLocked(trainingStage, statusOrUsage);
+  }
+  return false;
+};

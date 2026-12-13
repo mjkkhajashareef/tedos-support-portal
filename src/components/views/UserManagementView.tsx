@@ -388,7 +388,7 @@ export const UserManagementView: React.FC<{ id?: string }> = ({ id }) => {
       reportingManager: user.reportingManager || 'Support Manager',
       assignedRegion: user.assignedRegion || 'All India',
       joiningDate: user.joiningDate || getLocalDateString(),
-      password: user.password || 'Admin@123',
+      password: '',
       baseSalary: user.baseSalary || 22000,
       monthlyIncentive: user.monthlyIncentive || 2500,
       isFreelancer: user.isFreelancer || false,
@@ -486,7 +486,7 @@ export const UserManagementView: React.FC<{ id?: string }> = ({ id }) => {
           department: formData.department,
           reportingManager: formData.reportingManager,
           assignedRegion: formData.assignedRegion,
-          password: formData.password || editingUser.password || 'Admin@123',
+          ...(formData.password && formData.password.trim() ? { password: formData.password.trim() } : {}),
           baseSalary: Number(formData.baseSalary) || 22000,
           monthlyIncentive: Number(formData.monthlyIncentive) || 2500,
           isFreelancer: Boolean(formData.isFreelancer),
@@ -505,7 +505,7 @@ export const UserManagementView: React.FC<{ id?: string }> = ({ id }) => {
           name: formData.name.trim(),
           email: formData.email.trim().toLowerCase(),
           mobile: formData.mobile.trim(),
-          password: formData.password || 'Admin@123'
+          password: formData.password.trim() || `TE@${Math.floor(1000 + Math.random() * 9000)}`
         });
         showToast(
           'success',
@@ -521,15 +521,14 @@ export const UserManagementView: React.FC<{ id?: string }> = ({ id }) => {
   };
 
   const handleCopyCredentials = async (user: User) => {
-    const pass = user.password || 'Admin@123';
-    const text = `TEDOS Login\nEmployee ID: ${user.employeeId}\nName: ${user.name}\nRole: ${user.role}\nEmail: ${user.email}\nPassword: ${pass}`;
+    const text = `TEDOS Account\nEmployee ID: ${user.employeeId}\nName: ${user.name}\nRole: ${user.role}\nEmail: ${user.email}\nPassword: [Managed securely on server — use Reset Password if needed]`;
     try {
       await navigator.clipboard.writeText(text);
     } catch {
       // fallback
     }
     setCopiedCredentialId(user.id);
-    showToast('success', isUrdu ? 'مکمل لاگ ان تفصیلات کاپی ہو گئیں!' : 'Credentials copied to clipboard!');
+    showToast('success', isUrdu ? 'اکاؤنٹ آئی ڈی اور ای میل کاپی ہو گئیں!' : 'Account ID & Email copied (password remains server-protected).');
     setTimeout(() => setCopiedCredentialId(null), 2500);
   };
 
@@ -801,20 +800,13 @@ export const UserManagementView: React.FC<{ id?: string }> = ({ id }) => {
                           <span>{user.email}</span>
                         </div>
                         <div className="flex items-center gap-1.5 text-slate-500">
-                          <Lock size={12} className="text-slate-400" />
-                          <span>{showPass ? user.password || 'Admin@123' : '••••••••'}</span>
-                          <button
-                            type="button"
-                            onClick={() => togglePasswordVisibility(user.id)}
-                            className="p-0.5 hover:text-blue-600 transition-colors cursor-pointer"
-                          >
-                            {showPass ? <EyeOff size={12} /> : <Eye size={12} />}
-                          </button>
+                          <Lock size={12} className="text-emerald-600" />
+                          <span>{isUrdu ? 'محفوظ (سرور پر مقفل)' : '•••••••• (Server Protected)'}</span>
                           <button
                             type="button"
                             onClick={() => handleCopyCredentials(user)}
                             className="p-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-blue-50 text-slate-600 dark:text-slate-300 cursor-pointer"
-                            title="Copy Full Login Credentials"
+                            title="Copy Account Email & Employee ID"
                           >
                             {copiedCredentialId === user.id ? <Check size={11} className="text-emerald-600" /> : <Copy size={11} />}
                           </button>

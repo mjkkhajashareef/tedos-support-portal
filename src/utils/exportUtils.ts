@@ -322,15 +322,60 @@ export function printDailyWorkLogReport(
     </html>
   `;
 
-  const printWindow = window.open('', '_blank');
-  if (printWindow) {
-    printWindow.document.write(html);
-    printWindow.document.close();
+  const iframe = document.createElement('iframe');
+  iframe.style.position = 'fixed';
+  iframe.style.right = '0';
+  iframe.style.bottom = '0';
+  iframe.style.width = '0';
+  iframe.style.height = '0';
+  iframe.style.border = '0';
+  document.body.appendChild(iframe);
+  const frameDoc = iframe.contentWindow?.document;
+  if (frameDoc) {
+    frameDoc.open();
+    frameDoc.write(html);
+    frameDoc.close();
+    setTimeout(() => {
+      try {
+        iframe.contentWindow?.focus();
+        iframe.contentWindow?.print();
+      } finally {
+        setTimeout(() => {
+          if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+        }, 1500);
+      }
+    }, 300);
   }
 }
 
+const SENSITIVE_EXPORT_KEYS = new Set([
+  'password',
+  'passwordHash',
+  'softwarePassword',
+  'apiKey',
+  'secret',
+  'secretKey',
+  'token',
+  'privateKey'
+]);
+
+function scrubSensitiveFields<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map(item => scrubSensitiveFields(item)) as unknown as T;
+  }
+  if (value && typeof value === 'object') {
+    const out: Record<string, any> = {};
+    for (const [k, v] of Object.entries(value as Record<string, any>)) {
+      if (SENSITIVE_EXPORT_KEYS.has(k)) continue;
+      out[k] = scrubSensitiveFields(v);
+    }
+    return out as T;
+  }
+  return value;
+}
+
 /**
- * Export Complete System State as JSON
+ * Export Complete System State as JSON (Strictly sanitized — zero passwords or API keys)
  */
 export function exportFullSystemJSON(data: {
   clients: SupportClient[];
@@ -344,10 +389,10 @@ export function exportFullSystemJSON(data: {
     version: '1.0.0',
     exportTimestamp: new Date().toISOString(),
     data: {
-      clients: data.clients,
-      workLogs: data.workLogs,
-      tickets: data.tickets,
-      followUps: data.followUps,
+      clients: scrubSensitiveFields(data.clients),
+      workLogs: scrubSensitiveFields(data.workLogs),
+      tickets: scrubSensitiveFields(data.tickets),
+      followUps: scrubSensitiveFields(data.followUps),
       users: data.users.map(u => ({
         id: u.id,
         employeeId: u.employeeId,

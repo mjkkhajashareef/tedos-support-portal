@@ -14,6 +14,7 @@ import { LanguageToggle } from '../common/LanguageToggle';
 import { PWAInstallButton } from '../common/PWAInstallButton';
 import { TRANSLATIONS } from '../../i18n/translations';
 import { PendingProofLinksModal } from '../common/PendingProofLinksModal';
+import { HeaderBackupBadge } from './HeaderBackupBadge';
 import { isLogPendingProof } from '../../utils/helpers';
 
 interface HeaderProps {
@@ -251,16 +252,19 @@ export const Header: React.FC<HeaderProps> = ({ id }) => {
           currentUser?.role === UserRole.OPERATION_MANAGER ||
           currentUser?.role === UserRole.COO ||
           currentUser?.role === UserRole.DIRECTOR) && (
-          <button
-            onClick={() => forceTwoWaySync()}
-            disabled={isTwoWaySyncing || isRefreshing}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border border-emerald-500/40 text-xs font-semibold transition-all cursor-pointer disabled:opacity-50"
-            title={language === 'ur' ? 'گوگل شیٹس کے ساتھ دو طرفہ سنک کریں' : 'Force 2-Way Sync with Google Sheets'}
-          >
-            <RotateCw size={13} className={isTwoWaySyncing || isRefreshing ? 'animate-spin' : ''} />
-            <span className="hidden sm:inline">{isTwoWaySyncing ? 'Syncing...' : language === 'ur' ? 'دو طرفہ سنک' : '2-Way Sync'}</span>
-            <span className="sm:hidden text-[11px]">Sync</span>
-          </button>
+          <>
+            <button
+              onClick={() => forceTwoWaySync()}
+              disabled={isTwoWaySyncing || isRefreshing}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border border-emerald-500/40 text-xs font-semibold transition-all cursor-pointer disabled:opacity-50"
+              title={language === 'ur' ? 'گوگل شیٹس کے ساتھ دو طرفہ سنک کریں' : 'Force 2-Way Sync with Google Sheets'}
+            >
+              <RotateCw size={13} className={isTwoWaySyncing || isRefreshing ? 'animate-spin' : ''} />
+              <span className="hidden sm:inline">{isTwoWaySyncing ? 'Syncing...' : language === 'ur' ? 'دو طرفہ سنک' : '2-Way Sync'}</span>
+              <span className="sm:hidden text-[11px]">Sync</span>
+            </button>
+            <HeaderBackupBadge language={language} triggeredBy={currentUser?.name} />
+          </>
         )}
 
 

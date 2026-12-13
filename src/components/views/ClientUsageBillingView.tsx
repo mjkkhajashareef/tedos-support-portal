@@ -12,32 +12,28 @@ import {
 import { useApp } from '../../context/AppContext';
 import { getLocalDateOffsetString, getLocalDateString } from '../../utils/helpers';
 import { computeOutstandingBalance } from '../../utils/billingPolicy';
+import { computeTotalCollectedRevenue, summarizeInstitutionLifecycle } from '../../utils/dashboardMetrics';
+import { canEditClientConfiguration } from '../../utils/rbac';
 import { emitSystemToast } from '../common/SystemToastStack';
 import { BillingRegistryTable } from './billing/BillingRegistryTable';
 import { RecoveryCommandCenter } from './billing/RecoveryCommandCenter';
 import { PaymentReceiptModal } from './billing/PaymentReceiptModal';
 import { BillingFormModals } from './billing/BillingFormModals';
-import {
-  Building2,
-  Calendar,
-  CreditCard,
-  DollarSign,
-  FileSpreadsheet,
-  Plus,
-  Receipt,
-  RefreshCw,
-  Search
-} from 'lucide-react';
+import { PolicyRemindersPreviewModal } from './billing/PolicyRemindersPreviewModal';
+import { BellRing, Building2, Calendar, CreditCard, DollarSign, FileSpreadsheet, Plus, Receipt, RefreshCw, Search } from 'lucide-react';
 
 export const ClientUsageBillingView: React.FC<{ id?: string }> = ({ id }) => {
   const {
     language,
+    currentUser,
+    clients,
     billingRecords,
     setBillingRecords,
     payments,
     recordClientPayment,
     updateClientLifecycle,
     saveBillingRecord,
+    refreshBillingLifecycle,
     forceTwoWaySync,
     isTwoWaySyncing
   } = useApp();
@@ -50,33 +46,21 @@ export const ClientUsageBillingView: React.FC<{ id?: string }> = ({ id }) => {
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isTsvImportOpen, setIsTsvImportOpen] = useState(false);
+  const [isPolicyModalOpen, setIsPolicyModalOpen] = useState(false);
   const [tsvText, setTsvText] = useState('');
   const [editingRecord, setEditingRecord] = useState<ClientUsageBillingEntry | null>(null);
   const [paymentTarget, setPaymentTarget] = useState<ClientUsageBillingEntry | null>(null);
 
-  const [formData, setFormData] = useState<Omit<ClientUsageBillingEntry, 'id' | 'updatedAt'>>({
-    teId: '',
-    clientName: '',
-    clientPhone: '',
-    department: 'TaleemPro',
-    softwareUrl: '',
-    plan: 'Basic',
-    billingModel: 'Plan Based',
-    trainingStage: 'Completed',
-    studentCount: 400,
-    storageUsageGb: 8,
-    billingFrequency: 'Monthly',
-    amcAmount: 1500,
-    setupRemaining: 0,
-    deactivatedStudentsCount: 0,
-    deactivatedStudentsSinceDate: '',
-    paymentStatus: 'Pending',
-    lastPaymentDate: getLocalDateString(),
-    nextRenewalDate: getLocalDateOffsetString(30),
-    operationsStatus: 'Active',
-    activeModules: ['Fees', 'Attendance', 'Exams'],
-    remarks: ''
+  const createDefaultForm = (): Omit<ClientUsageBillingEntry, 'id' | 'updatedAt'> => ({
+    teId: '', clientName: '', clientPhone: '', department: 'TaleemPro', softwareUrl: '',
+    plan: 'Basic', billingModel: 'Plan Based', trainingStage: 'Completed', studentCount: 400,
+    storageUsageGb: 8, billingFrequency: 'Monthly', amcAmount: 1500, setupRemaining: 0,
+    deactivatedStudentsCount: 0, deactivatedStudentsSinceDate: '', paymentStatus: 'Pending',
+    lastPaymentDate: getLocalDateString(), nextRenewalDate: getLocalDateOffsetString(30),
+    operationsStatus: 'Active', activeModules: ['Fees', 'Attendance', 'Exams'], remarks: ''
   });
+
+  const [formData, setFormData] = useState<Omit<ClientUsageBillingEntry, 'id' | 'updatedAt'>>(createDefaultForm);
 
   const filteredRecords = useMemo(
     () =>
@@ -96,65 +80,40 @@ export const ClientUsageBillingView: React.FC<{ id?: string }> = ({ id }) => {
   );
 
   const metrics = useMemo(() => {
-    const totalClients = billingRecords.length;
+    const lifecycle = summarizeInstitutionLifecycle(clients, billingRecords);
+    const totalClients = lifecycle.totalSynced;
     const totalContractValue = billingRecords.reduce((s, r) => s + (Number(r.amcAmount) || 0), 0);
     const totalPending = billingRecords.reduce((s, r) => s + computeOutstandingBalance(r), 0);
-    const totalCollected = payments.reduce((s, p) => s + (Number(p.amountPaid) || 0), 0);
+    const totalCollected = computeTotalCollectedRevenue(billingRecords, payments).totalCollected;
     return { totalClients, totalContractValue, totalPending, totalCollected };
-  }, [billingRecords, payments]);
+  }, [clients, billingRecords, payments]);
 
   const handleOpenAddModal = () => {
     setEditingRecord(null);
-    setFormData({
-      teId: '',
-      clientName: '',
-      clientPhone: '',
-      department: 'TaleemPro',
-      softwareUrl: '',
-      plan: 'Basic',
-      billingModel: 'Plan Based',
-      trainingStage: 'Completed',
-      studentCount: 400,
-      storageUsageGb: 8,
-      billingFrequency: 'Monthly',
-      amcAmount: 1500,
-      setupRemaining: 0,
-      deactivatedStudentsCount: 0,
-      deactivatedStudentsSinceDate: '',
-      paymentStatus: 'Pending',
-      lastPaymentDate: getLocalDateString(),
-      nextRenewalDate: getLocalDateOffsetString(30),
-      operationsStatus: 'Active',
-      activeModules: ['Fees', 'Attendance'],
-      remarks: ''
-    });
+    setFormData(createDefaultForm());
     setIsModalOpen(true);
   };
 
   const handleOpenEditModal = (item: ClientUsageBillingEntry) => {
+    if (!canEditClientConfiguration(currentUser?.role, item.trainingStage, item.softwareUsage || item.operationsStatus)) {
+      emitSystemToast({
+        title: 'Read-Only Lock',
+        message: 'Post-training client configuration is locked for Support Executives.',
+        type: 'warning'
+      });
+      return;
+    }
     setEditingRecord(item);
     setFormData({
-      teId: item.teId,
-      clientName: item.clientName,
-      clientPhone: item.clientPhone || '',
-      department: item.department,
-      softwareUrl: item.softwareUrl || '',
-      plan: item.plan,
-      billingModel: item.billingModel || 'Plan Based',
-      trainingStage: item.trainingStage || 'Completed',
-      studentCount: item.studentCount,
-      storageUsageGb: item.storageUsageGb,
-      billingFrequency: item.billingFrequency,
-      amcAmount: item.amcAmount,
-      setupRemaining: item.setupRemaining || 0,
-      deactivatedStudentsCount: item.deactivatedStudentsCount || 0,
-      deactivatedStudentsSinceDate: item.deactivatedStudentsSinceDate || '',
-      paymentStatus: item.paymentStatus,
-      lastPaymentDate: item.lastPaymentDate,
-      nextRenewalDate: item.nextRenewalDate,
-      operationsStatus: item.operationsStatus,
-      activeModules: item.activeModules || [],
-      remarks: item.remarks || ''
+      teId: item.teId, clientName: item.clientName, clientPhone: item.clientPhone || '',
+      department: item.department, softwareUrl: item.softwareUrl || '', plan: item.plan,
+      billingModel: item.billingModel || 'Plan Based', trainingStage: item.trainingStage || 'Completed',
+      studentCount: item.studentCount, storageUsageGb: item.storageUsageGb,
+      billingFrequency: item.billingFrequency, amcAmount: item.amcAmount,
+      setupRemaining: item.setupRemaining || 0, deactivatedStudentsCount: item.deactivatedStudentsCount || 0,
+      deactivatedStudentsSinceDate: item.deactivatedStudentsSinceDate || '', paymentStatus: item.paymentStatus,
+      lastPaymentDate: item.lastPaymentDate, nextRenewalDate: item.nextRenewalDate,
+      operationsStatus: item.operationsStatus, activeModules: item.activeModules || [], remarks: item.remarks || ''
     });
     setIsModalOpen(true);
   };
@@ -178,11 +137,16 @@ export const ClientUsageBillingView: React.FC<{ id?: string }> = ({ id }) => {
   };
 
   const handleDelete = async (recordId: string) => {
+    const target = billingRecords.find(r => r.id === recordId);
+    if (target && !canEditClientConfiguration(currentUser?.role, target.trainingStage, target.softwareUsage || target.operationsStatus)) {
+      emitSystemToast({ title: 'Read-Only Lock', message: 'Cannot delete post-training institution.', type: 'warning' });
+      return;
+    }
     const next = billingRecords.filter(r => r.id !== recordId);
     setBillingRecords(next);
     await fetch('/api/client-billing', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-tedos-user-role': currentUser?.role || '' },
       body: JSON.stringify(next)
     }).catch(() => {});
     emitSystemToast({ title: 'Record Removed', message: 'Billing entry deleted from registry.', type: 'info' });
@@ -261,6 +225,14 @@ export const ClientUsageBillingView: React.FC<{ id?: string }> = ({ id }) => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setIsPolicyModalOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300 text-xs font-semibold hover:bg-amber-500/20 cursor-pointer"
+          >
+            <BellRing size={14} />
+            <span>{isUrdu ? 'آج کی پالیسی یاددہانی چلائیں' : "Run Today's Policy Reminders Now"}</span>
+          </button>
           <button
             type="button"
             disabled={isTwoWaySyncing}
@@ -390,6 +362,7 @@ export const ClientUsageBillingView: React.FC<{ id?: string }> = ({ id }) => {
         <BillingRegistryTable
           records={filteredRecords}
           isUrdu={isUrdu}
+          userRole={currentUser?.role}
           onOpenPayment={setPaymentTarget}
           onEdit={handleOpenEditModal}
           onDelete={handleDelete}
@@ -410,6 +383,14 @@ export const ClientUsageBillingView: React.FC<{ id?: string }> = ({ id }) => {
         isUrdu={isUrdu}
         onClose={() => setPaymentTarget(null)}
         onRecordPayment={recordClientPayment}
+      />
+
+      <PolicyRemindersPreviewModal
+        isOpen={isPolicyModalOpen}
+        isUrdu={isUrdu}
+        triggeredBy={currentUser?.name || 'Operations'}
+        onClose={() => setIsPolicyModalOpen(false)}
+        onCompleted={refreshBillingLifecycle}
       />
 
       <BillingFormModals

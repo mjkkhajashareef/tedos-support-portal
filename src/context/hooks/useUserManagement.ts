@@ -206,10 +206,7 @@ export function useUserManagement({
             name: user.name.trim(),
             email: user.email.trim().toLowerCase(),
             mobile: user.mobile.trim(),
-            password:
-              user.password && user.password.trim()
-                ? user.password.trim()
-                : u.password || 'Admin@123',
+            ...(user.password && user.password.trim() ? { password: user.password.trim() } : { password: undefined }),
             designation: user.designation || u.designation || user.role,
             department: user.department || u.department,
             role: user.role || u.role,
@@ -221,7 +218,8 @@ export function useUserManagement({
             assignedClients: user.assignedClients || u.assignedClients || []
           };
           targetUpdatedUser = upUser;
-          return upUser;
+          const { password: _strippedPass, ...safeForState } = upUser;
+          return safeForState;
         }
         return u;
       });

@@ -284,10 +284,14 @@ export function useBillingLifecycleOperations({
   }) => {
     const res = await fetch('/api/client-lifecycle', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'x-tedos-user-role': currentUser?.role || ''
+      },
       body: JSON.stringify({
         ...params,
-        performedBy: currentUser?.name || 'Leadership'
+        performedBy: currentUser?.name || 'Leadership',
+        performedByRole: currentUser?.role || ''
       })
     });
     const data = await res.json();
@@ -353,13 +357,26 @@ export function useBillingLifecycleOperations({
   const saveBillingRecord = async (record: ClientUsageBillingEntry) => {
     const res = await fetch('/api/client-billing', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(record)
+      headers: {
+        'Content-Type': 'application/json',
+        'x-tedos-user-role': currentUser?.role || ''
+      },
+      body: JSON.stringify({
+        ...record,
+        editorRole: currentUser?.role || ''
+      })
     });
     const data = await res.json();
-    if (res.ok && data.success) {
-      setBillingRecords(prev => [data.billing, ...prev.filter(b => b.id !== data.billing.id && b.teId !== data.billing.teId)]);
+    if (!res.ok || !data.success) {
+      emitSystemToast({
+        title: language === 'ur' ? 'ترمیم کی اجازت نہیں' : 'Edit Blocked (Read-Only)',
+        message: data.error || 'Post-training client records are locked for Support Executives.',
+        type: 'warning'
+      });
+      return data;
     }
+    const savedItem = Array.isArray(data.billing) ? record : (data.billing || record);
+    setBillingRecords(prev => [savedItem, ...prev.filter(b => b.id !== savedItem.id && b.teId !== savedItem.teId)]);
     return data;
   };
 

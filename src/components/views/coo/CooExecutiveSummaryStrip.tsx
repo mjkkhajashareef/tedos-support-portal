@@ -6,7 +6,8 @@
 import React, { useMemo } from 'react';
 import { ClientUsageBillingEntry, PaymentReceiptRecord, SupportClient } from '../../../types';
 import { computeOutstandingBalance } from '../../../utils/billingPolicy';
-import { Building2, DollarSign, GraduationCap, ShieldAlert, TrendingUp } from 'lucide-react';
+import { computeTotalCollectedRevenue, summarizeInstitutionLifecycle } from '../../../utils/dashboardMetrics';
+import { Building2, DollarSign, GraduationCap, TrendingUp } from 'lucide-react';
 
 interface CooExecutiveSummaryStripProps {
   billingRecords: ClientUsageBillingEntry[];
@@ -24,19 +25,11 @@ export const CooExecutiveSummaryStrip: React.FC<CooExecutiveSummaryStripProps> =
   isUrdu
 }) => {
   const summary = useMemo(() => {
-    const activeCount = billingRecords.filter(b => b.operationsStatus === 'Active').length;
-    const trialCount = billingRecords.filter(b => b.operationsStatus === 'Trial' || b.billingModel === 'Trial').length;
-    const holdCount = billingRecords.filter(b => b.operationsStatus === 'Hold / Suspended' || b.operationsStatus === 'Suspended').length;
-    const deactivatedCount = billingRecords.filter(b => b.operationsStatus === 'Deactivated').length;
-
-    const currentMonthPrefix = new Date().toISOString().slice(0, 7);
-    const monthlyCollected = payments
-      .filter(p => (p.paymentDate || '').startsWith(currentMonthPrefix))
-      .reduce((s, p) => s + (Number(p.amountPaid) || 0), 0);
-    const allCollected = payments.reduce((s, p) => s + (Number(p.amountPaid) || 0), 0);
+    const lifecycle = summarizeInstitutionLifecycle(clients, billingRecords);
+    const revenue = computeTotalCollectedRevenue(billingRecords, payments);
 
     const totalPendingRecovery = billingRecords.reduce(
-      (s, b) => s + computeOutstandingBalance(b),
+      (s, b) => (b.operationsStatus === 'Deactivated' ? s : s + computeOutstandingBalance(b)),
       0
     );
 
@@ -45,11 +38,14 @@ export const CooExecutiveSummaryStrip: React.FC<CooExecutiveSummaryStripProps> =
     ).length;
 
     return {
-      activeCount: activeCount || clients.filter(c => c.status === 'Active').length,
-      trialCount,
-      holdCount,
-      deactivatedCount,
-      collectedDisplay: monthlyCollected > 0 ? monthlyCollected : allCollected,
+      totalSynced: lifecycle.totalSynced,
+      activeCount: lifecycle.active,
+      trialCount: lifecycle.trial,
+      holdCount: lifecycle.hold,
+      deactivatedCount: lifecycle.deactivated,
+      collectedTotal: revenue.totalCollected,
+      sheetHistoricalCollected: revenue.sheetHistoricalCollected,
+      receiptCount: revenue.receiptCount,
       totalPendingRecovery,
       trainingPending
     };
@@ -60,7 +56,10 @@ export const CooExecutiveSummaryStrip: React.FC<CooExecutiveSummaryStripProps> =
       <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
         <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
           <span>{isUrdu ? 'اداروں کا لائف سائیکل' : 'Institution Lifecycle Split'}</span>
-          <Building2 size={15} className="text-indigo-500" />
+          <span className="inline-flex items-center gap-1 font-mono text-[10px] font-bold text-indigo-600 dark:text-indigo-400">
+            <Building2 size={13} />
+            {summary.totalSynced} {isUrdu ? 'سنک' : 'Synced'}
+          </span>
         </div>
         <div className="mt-2 grid grid-cols-4 gap-1 text-center font-mono tabular-nums">
           <div className="rounded-md bg-emerald-500/10 py-1">
@@ -80,6 +79,10 @@ export const CooExecutiveSummaryStrip: React.FC<CooExecutiveSummaryStripProps> =
             <div className="text-[9px] text-slate-500">Deact</div>
           </div>
         </div>
+        <div className="mt-1.5 text-[10px] font-mono text-slate-400 text-right">
+          {summary.activeCount + summary.trialCount + summary.holdCount + summary.deactivatedCount}/{summary.totalSynced}{' '}
+          {isUrdu ? 'مکمل تطبیق' : 'Reconciled'}
+        </div>
       </div>
 
       <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
@@ -90,16 +93,21 @@ export const CooExecutiveSummaryStrip: React.FC<CooExecutiveSummaryStripProps> =
         <div className="mt-2 flex items-baseline justify-between font-mono tabular-nums">
           <div>
             <div className="text-base font-bold text-emerald-600 dark:text-emerald-400">
-              ₹{summary.collectedDisplay.toLocaleString()}
+              ₹{summary.collectedTotal.toLocaleString('en-IN')}
             </div>
-            <div className="text-[10px] text-slate-500">Collected</div>
+            <div className="text-[10px] text-slate-500">
+              {isUrdu ? 'کل وصولی (شیٹ + رسیدیں)' : 'Collected (Sheet + TEDOS)'}
+            </div>
           </div>
           <div className="text-right">
             <div className="text-base font-bold text-rose-600 dark:text-rose-400">
-              ₹{summary.totalPendingRecovery.toLocaleString()}
+              ₹{summary.totalPendingRecovery.toLocaleString('en-IN')}
             </div>
             <div className="text-[10px] text-slate-500">Pending Recovery</div>
           </div>
+        </div>
+        <div className="mt-1.5 text-[10px] font-mono text-slate-400">
+          Sheet: ₹{summary.sheetHistoricalCollected.toLocaleString('en-IN')} · {summary.receiptCount} Receipts
         </div>
       </div>
 

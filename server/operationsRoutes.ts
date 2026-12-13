@@ -27,6 +27,21 @@ export function registerOperationsRoutes(app: express.Application, deps: Operati
   registerOverServiceRoutes(app, deps);
   const interactionsFile = path.join(deps.dataDir, "client_interactions.json");
   const paymentsFile = path.join(deps.dataDir, "payments.json");
+  const receiptsFile = path.join(deps.dataDir, "receipts.json");
+
+  const readUnifiedReceipts = () => {
+    const payList = deps.readJsonFile<any[]>(paymentsFile, []);
+    const rcptList = deps.readJsonFile<any[]>(receiptsFile, []);
+    const map = new Map<string, any>();
+    [...rcptList, ...payList].forEach((item, idx) => {
+      if (!item) return;
+      const key = String(item.id || item.receiptNumber || `rcpt-${idx}`);
+      if (!map.has(key)) map.set(key, item);
+    });
+    return Array.from(map.values()).sort((a, b) =>
+      String(b.createdAt || b.paymentDate || "").localeCompare(String(a.createdAt || a.paymentDate || ""))
+    );
+  };
 
   app.get("/api/client-interactions", (req, res) => {
     const all = deps.readJsonFile<any[]>(interactionsFile, []);
@@ -198,7 +213,7 @@ export function registerOperationsRoutes(app: express.Application, deps: Operati
   });
 
   app.get("/api/payments", (req, res) => {
-    const payments = deps.readJsonFile<any[]>(paymentsFile, []);
+    const payments = readUnifiedReceipts();
     const teId = String(req.query.teId || "").trim().toLowerCase();
     const filtered = teId ? payments.filter(p => String(p.teId || "").toLowerCase() === teId) : payments;
     res.json({ success: true, count: filtered.length, payments: filtered });
@@ -243,9 +258,10 @@ export function registerOperationsRoutes(app: express.Application, deps: Operati
         createdAt: now.toISOString(),
       };
 
-      const payments = deps.readJsonFile<any[]>(paymentsFile, []);
-      const updatedPayments = [receipt, ...payments];
+      const payments = readUnifiedReceipts();
+      const updatedPayments = [receipt, ...payments.filter(x => x.id !== receipt.id)];
       deps.writeJsonFile(paymentsFile, updatedPayments);
+      deps.writeJsonFile(receiptsFile, updatedPayments);
 
       const targetTab = resolveTabByBillingModel(targetBillingRecord?.billingModel);
       const gasRes = await syncPayloadToGAS(
@@ -282,13 +298,32 @@ export function registerOperationsRoutes(app: express.Application, deps: Operati
   // 4. 1-Click Lifecycle Action Bar (Active | Trial | Hold / Suspended | Deactivated)
   app.post("/api/client-lifecycle", async (req, res) => {
     try {
-      const { teId, clientId, clientName, operationsStatus, performedBy, reason } = req.body || {};
+      const { teId, clientId, clientName, operationsStatus, performedBy, performedByRole, reason } = req.body || {};
       if (!operationsStatus || (!teId && !clientId && !clientName)) {
         return res.status(400).json({ success: false, error: "client identifier and operationsStatus are required" });
       }
 
-      const now = new Date().toISOString();
+      const callerRole = String(req.headers["x-tedos-user-role"] || performedByRole || "").trim().toLowerCase();
       const billingList = deps.readJsonFile<any[]>(deps.clientBillingFile, []);
+      const existingRec = billingList.find(rec =>
+        (teId && String(rec.teId || "").toLowerCase() === String(teId).toLowerCase()) ||
+        (clientId && String(rec.id || "").toLowerCase() === String(clientId).toLowerCase()) ||
+        (clientName && String(rec.clientName || "").toLowerCase() === String(clientName).toLowerCase())
+      );
+
+      if (callerRole === "support executive") {
+        const stage = String(existingRec?.trainingStage || req.body?.trainingStage || "").trim().toLowerCase();
+        const usage = String(existingRec?.softwareUsage || existingRec?.operationsStatus || "").trim().toLowerCase();
+        const isEditableTrainingStage = stage === "pending" || stage === "in progress";
+        if (!existingRec || !isEditableTrainingStage || usage.includes("regular")) {
+          return res.status(403).json({
+            success: false,
+            error: "Post-training accounts are read-only for Support Executives. Contact Manager/COO to change lifecycle status."
+          });
+        }
+      }
+
+      const now = new Date().toISOString();
       let updatedRecord: any = null;
 
       const updatedBilling = billingList.map(rec => {

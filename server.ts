@@ -7,6 +7,8 @@ import { handleGeminiChat } from "./server/gemini.ts";
 import { GAS_WEB_APP_URL, GAS_BILLING_URL, syncPayloadToGAS, stripFormulaColumns } from "./server/gasSync.ts";
 import { registerInteraktRoutes } from "./server/interaktRoutes.ts";
 import { registerOperationsRoutes } from "./server/operationsRoutes.ts";
+import { registerSchedulerAndBackupRoutes } from "./server/schedulerAndBackup.ts";
+import { registerMission500Routes } from "./server/mission500Routes.ts";
 
 const __dirname = process.cwd();
 const ADMIN_DEFAULT_PASSWORD = (process.env.ADMIN_DEFAULT_PASSWORD || "").trim();
@@ -437,6 +439,24 @@ async function startServer() {
   app.post("/api/client-urls", (req, res) => {
     try {
       const incoming = req.body || {};
+      const callerRole = String(req.headers["x-tedos-user-role"] || "").trim().toLowerCase();
+      if (callerRole === "support executive") {
+        const billingRecords = readJsonFile<any[]>(CLIENT_BILLING_FILE, []);
+        const keys = Object.keys(incoming).map(k => k.toLowerCase());
+        const lockedMatch = billingRecords.find(rec => {
+          const idMatch = keys.includes(String(rec.teId || "").toLowerCase()) || keys.includes(String(rec.clientName || "").toLowerCase());
+          if (!idMatch) return false;
+          const stage = String(rec.trainingStage || "").trim().toLowerCase();
+          const usage = String(rec.softwareUsage || rec.operationsStatus || "").trim().toLowerCase();
+          return stage === "completed" || usage.includes("regular");
+        });
+        if (lockedMatch) {
+          return res.status(403).json({
+            success: false,
+            error: `Client ${lockedMatch.clientName || lockedMatch.teId} has completed training. Configuration is read-only for Support Executives.`
+          });
+        }
+      }
       const current = readJsonFile<Record<string, any>>(CLIENT_URLS_FILE, {});
       const updated = { ...current, ...incoming };
       writeJsonFile(CLIENT_URLS_FILE, updated);
@@ -526,22 +546,50 @@ async function startServer() {
   app.post("/api/client-billing", (req, res) => {
     try {
       const incoming = req.body;
+      const callerRole = String(
+        req.headers["x-tedos-user-role"] || (Array.isArray(incoming) ? "" : incoming?.editorRole || incoming?.performedByRole || "")
+      ).trim().toLowerCase();
       const current = readJsonFile<any[]>(CLIENT_BILLING_FILE, []);
       const newItems = Array.isArray(incoming) ? incoming : [incoming];
       const map = new Map<string, any>();
       current.forEach(item => {
         if (item && (item.teId || item.id)) map.set(item.teId || item.id, item);
       });
+
+      if (callerRole === "support executive") {
+        for (const item of newItems) {
+          if (!item) continue;
+          const key = item.teId || item.id;
+          const existing = key ? map.get(key) : undefined;
+          const stage = String(existing?.trainingStage || item.trainingStage || "").trim().toLowerCase();
+          const usage = String(existing?.softwareUsage || existing?.operationsStatus || "").trim().toLowerCase();
+          if (stage === "completed" || usage.includes("regular")) {
+            return res.status(403).json({
+              success: false,
+              error: `Post-training lock active: Support Executives have read-only access to ${existing?.clientName || item.clientName || key}. Only Director, COO, Support Manager, or Operation Manager can edit.`
+            });
+          }
+        }
+      }
+
+      let lastSaved: any = null;
       newItems.forEach(item => {
         if (item && (item.teId || item.id)) {
           const key = item.teId || item.id;
           const existing = map.get(key) || {};
-          map.set(key, { ...existing, ...item, updatedAt: new Date().toISOString() });
+          const { editorRole: _er, performedByRole: _pr, ...cleanItem } = item;
+          lastSaved = { ...existing, ...cleanItem, updatedAt: new Date().toISOString() };
+          map.set(key, lastSaved);
         }
       });
       const updated = Array.from(map.values());
       writeJsonFile(CLIENT_BILLING_FILE, updated);
-      res.json({ success: true, count: updated.length, billing: updated });
+      res.json({
+        success: true,
+        count: updated.length,
+        billing: Array.isArray(incoming) ? updated : lastSaved,
+        billingList: updated
+      });
     } catch (e: any) {
       res.status(500).json({ success: false, error: e.message });
     }
@@ -757,7 +805,7 @@ async function startServer() {
 
       return res.json({
         success: true,
-        user: matchedUser
+        user: sanitizeUserForClient(matchedUser)
       });
     } catch (e: any) {
       console.error("[AUTH] Login error:", e);
@@ -765,14 +813,29 @@ async function startServer() {
     }
   });
 
-  // Cross-PC Shared User Directory & Authentication Persistence
+  function sanitizeUserForClient(u: any) {
+    if (!u || typeof u !== "object") return u;
+    const {
+      password: _password,
+      passwordHash: _passwordHash,
+      apiKey: _apiKey,
+      secret: _secret,
+      secretKey: _secretKey,
+      token: _token,
+      ...safeUser
+    } = u;
+    return safeUser;
+  }
+
+  // Cross-PC Shared User Directory & Authentication Persistence (Passwords NEVER returned to frontend)
   app.get("/api/users", (req, res) => {
     let users = readJsonFile<any[]>(USERS_FILE, []);
     if (!users || users.length === 0) {
       users = [...DEFAULT_USERS_DATA];
       writeJsonFile(USERS_FILE, users);
     }
-    res.json({ success: true, count: users.length, users });
+    const safeUsers = users.map(sanitizeUserForClient);
+    res.json({ success: true, count: safeUsers.length, users: safeUsers });
   });
 
   app.post("/api/users", (req, res) => {
@@ -792,13 +855,18 @@ async function startServer() {
         if (item) {
           const id = item.id || `usr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
           const existing = map.get(id) || {};
-          map.set(id, { ...existing, ...item, id, updatedAt: new Date().toISOString() });
+          const nextPassword =
+            typeof item.password === "string" && item.password.trim()
+              ? item.password.trim()
+              : existing.password || "";
+          map.set(id, { ...existing, ...item, id, password: nextPassword, updatedAt: new Date().toISOString() });
         }
       });
 
       const updatedList = Array.from(map.values());
       writeJsonFile(USERS_FILE, updatedList);
-      res.json({ success: true, count: updatedList.length, users: updatedList });
+      const safeList = updatedList.map(sanitizeUserForClient);
+      res.json({ success: true, count: safeList.length, users: safeList });
     } catch (e: any) {
       res.status(500).json({ success: false, error: e.message });
     }
@@ -888,7 +956,7 @@ async function startServer() {
         const uEmail = (u.email || "").toLowerCase();
         return uId === target || uEmp === target || uEmail === target || (updatesId && uId === updatesId);
       });
-      res.json({ success: true, user: savedUser || updates, count: updated.length });
+      res.json({ success: true, user: sanitizeUserForClient(savedUser || updates), count: updated.length });
     } catch (e: any) {
       res.status(500).json({ success: false, error: e.message });
     }
@@ -1352,6 +1420,23 @@ async function startServer() {
 
   app.post("/api/proxy", express.json(), proxyHandler);
   app.get("/api/proxy", proxyHandler);
+
+  registerSchedulerAndBackupRoutes(app, {
+    dataDir: DATA_DIR,
+    clientBillingFile: CLIENT_BILLING_FILE,
+    clientUrlsFile: CLIENT_URLS_FILE,
+    usersFile: USERS_FILE,
+    worklogsFile: WORKLOGS_FILE,
+    ticketsFile: TICKETS_FILE,
+    readJsonFile,
+    writeJsonFile
+  });
+
+  registerMission500Routes(app, {
+    dataDir: DATA_DIR,
+    readJsonFile,
+    writeJsonFile
+  });
 
   // Vite middleware for development
   if (process.env.NODE_ENV !== "production") {

@@ -101,7 +101,6 @@ export const MASTER_SUPPORT_MANAGER_USER: User = {
   joiningDate: '2023-03-01',
   lastLogin: new Date().toISOString(),
   active: true,
-  password: 'manager@22',
   aliases: ['manager@philsof.com', 'manager@technoevident.com', 'supportmanager@technoevident.com', 'sm@philsof.com', 'syed', 'mgr-003', 'mgr-001'],
   baseSalary: 15000,
   monthlyIncentive: 2000
@@ -123,7 +122,6 @@ export const MASTER_OPERATION_MANAGER_USER: User = {
   joiningDate: '2023-03-01',
   lastLogin: new Date().toISOString(),
   active: true,
-  password: 'operation@22',
   aliases: ['om@philsof.com', 'operationmanager@technoevident.com', 'operation@technoevident.com', 'om@technoevident.com', 'opm-002', 'opm-001'],
   baseSalary: 25000,
   monthlyIncentive: 2000
@@ -145,7 +143,6 @@ export const UMAR_FAROOQ_USER: User = {
   joiningDate: '2023-04-01',
   lastLogin: new Date().toISOString(),
   active: true,
-  password: 'umar@22',
   aliases: ['umarfarooq.adb@gmail.com', 'umarfarooq,adb@gmail.com', 'umarfarooq913344@gmail.com', 'te-sup-0020', 'te-sup-110', 'tesup0020', 'umar'],
   baseSalary: 15000,
   monthlyIncentive: 2000
@@ -167,7 +164,6 @@ export const FARMAN_SHAMS_USER: User = {
   joiningDate: '2023-05-01',
   lastLogin: new Date().toISOString(),
   active: true,
-  password: 'farman@22',
   aliases: ['farmanshamszain@gmail.com', 'te-sup-0016', 'te-sup-111', 'tesup0016', 'farman'],
   baseSalary: 15000,
   monthlyIncentive: 2000
@@ -189,7 +185,6 @@ export const HANEEF_USER: User = {
   joiningDate: '2023-06-01',
   lastLogin: new Date().toISOString(),
   active: true,
-  password: 'haneef@22',
   aliases: ['haneefmohdamz@gmail.com', 'hameemohdamz@gmail.com', 'te-sup-0017', 'te-sup-112', 'tesup0017', 'haneef'],
   baseSalary: 13000,
   monthlyIncentive: 2000
@@ -211,7 +206,6 @@ export const SUMAYYA_USER: User = {
   joiningDate: '2023-07-01',
   lastLogin: new Date().toISOString(),
   active: true,
-  password: 'sumayya@22',
   aliases: ['boghdadiabdullah607@gmail.com', 'te-sup-0021', 'te-sup-113', 'tesup0021', 'sumayya'],
   baseSalary: 10000,
   monthlyIncentive: 2000
@@ -262,12 +256,17 @@ export const loadStoredUsers = (): User[] => {
   return DEFAULT_USERS;
 };
 
+export const stripFrontendUserPassword = (u: User): User => {
+  const { password: _password, ...safe } = u;
+  return safe;
+};
+
 export const saveStoredUsers = (users: User[]): void => {
   if (typeof window === 'undefined') return;
   try {
-    const cleaned = users.filter(
-      u => !PURGED_DEMO_NAMES.has((u.name || '').trim().toLowerCase())
-    );
+    const cleaned = users
+      .filter(u => !PURGED_DEMO_NAMES.has((u.name || '').trim().toLowerCase()))
+      .map(stripFrontendUserPassword);
     localStorage.setItem(USER_DIRECTORY_KEY, JSON.stringify(cleaned));
     window.dispatchEvent(new Event('tedos_users_updated'));
   } catch (err) {
@@ -384,13 +383,33 @@ export const syncUsersFromGoogleSheetClients = (sheetClients: SupportClient[]): 
 
 export const syncSupportTeamFromClients = syncUsersFromGoogleSheetClients;
 
+/**
+ * Legacy sync wrapper retained for API compatibility; real password verification
+ * happens strictly server-side via POST /api/auth/login so passwords never exist in frontend state.
+ */
 export const authenticateUser = (
+  _identifier: string,
+  _pass: string
+): { success: boolean; user?: User; error?: { en: string; ur: string } } => {
+  return {
+    success: false,
+    error: {
+      en: 'Please sign in via the secure server authentication service.',
+      ur: 'برائے مہربانی سرور کے ذریعے محفوظ لاگ ان کریں۔'
+    }
+  };
+};
+
+/**
+ * Authoritative Server Login — validates credentials strictly on Express backend (/api/auth/login)
+ * and strips passwords from all client state & localStorage.
+ */
+export const serverLogin = async (
   identifier: string,
   pass: string
-): { success: boolean; user?: User; error?: { en: string; ur: string } } => {
-  const cleanId = (identifier || '').trim().toLowerCase();
+): Promise<{ success: boolean; user?: User; error?: { en: string; ur: string } }> => {
+  const cleanId = (identifier || '').trim();
   const cleanPass = (pass || '').trim();
-
   if (!cleanId || !cleanPass) {
     return {
       success: false,
@@ -401,208 +420,42 @@ export const authenticateUser = (
     };
   }
 
-  const allUsers = loadStoredUsers();
-
-  const cleanIdNormalized = cleanId.replace(/,/g, '.');
-  const cleanIdAlphanum = cleanId.replace(/[^a-z0-9]/gi, '');
-  const cleanDigits = cleanId.replace(/[^0-9]/g, '');
-  const cleanMobile = cleanDigits.length >= 10 ? cleanDigits.slice(-10) : '';
-
-  // Role-level local fallback credentials for field staff (Director/COO verified authoritatively via server env)
-  const PINNED_PASSWORDS: Record<string, string> = {
-    'manager@philsof.com': 'manager@22',
-    'manager@technoevident.com': 'manager@22',
-    'supportmanager@technoevident.com': 'manager@22',
-    'sm@philsof.com': 'manager@22',
-    'om@philsof.com': 'operation@22',
-    'operationmanager@technoevident.com': 'operation@22',
-    'operation@technoevident.com': 'operation@22',
-    'umarfarooq.adb@gmail.com': 'umar@22',
-    'umarfarooq,adb@gmail.com': 'umar@22',
-    'umarfarooq913344@gmail.com': 'umar@22',
-    'farmanshamszain@gmail.com': 'farman@22',
-    'haneefmohdamz@gmail.com': 'haneef@22',
-    'hameemohdamz@gmail.com': 'haneef@22',
-    'boghdadiabdullah607@gmail.com': 'sumayya@22'
-  };
-
-  // Find user by email, employee ID, mobile, exact/first name, aliases, or role alias
-  const matchedUser = allUsers.find(u => {
-    if (!u) return false;
-    const uEmail = (u.email || '').toLowerCase();
-    const uEmpId = (u.employeeId || '').toLowerCase();
-    const uEmpIdClean = uEmpId.replace(/[^a-z0-9]/gi, '');
-    const uMobile = (u.mobile || '').replace(/[^0-9]/g, '').slice(-10);
-    const uName = (u.name || '').trim().toLowerCase();
-    const uFirst = uName.split(' ')[0];
-    const aliases = Array.isArray(u.aliases) ? u.aliases.map(a => a.toLowerCase()) : [];
-
-    // Exact email, exact employee ID, or aliases match
-    if (
-      uEmail === cleanId ||
-      uEmail === cleanIdNormalized ||
-      uEmpId === cleanId ||
-      aliases.includes(cleanId) ||
-      aliases.includes(cleanIdNormalized)
-    ) return true;
-
-    // Alphanumeric employee ID match (e.g. "tesup0020" matches "TE-SUP-0020", "dir001" matches "DIR-001")
-    if (cleanIdAlphanum && uEmpIdClean && cleanIdAlphanum === uEmpIdClean) return true;
-    if (cleanIdAlphanum && aliases.some(a => a.replace(/[^a-z0-9]/gi, '') === cleanIdAlphanum)) return true;
-
-    // Mobile number match (10 digits)
-    if (cleanMobile && cleanMobile.length === 10 && uMobile === cleanMobile) return true;
-
-    // Name match
-    if (uName === cleanId || uFirst === cleanId || uName.replace(/\s+/g, '') === cleanId.replace(/\s+/g, '')) return true;
-
-    if (
-      (cleanId === 'om@philsof.com' || cleanId === 'om@technoevident.com' || cleanId === 'operation' || cleanId === 'operation manager' || cleanId === 'om') &&
-      (u.role === UserRole.OPERATION_MANAGER || uEmpId === 'opm-002' || uEmpId === 'opm-001' || u.id === 'usr-mgr-operation')
-    ) return true;
-
-    if (
-      (cleanId === 'sm@philsof.com' || cleanId === 'manager@philsof.com' || cleanId === 'manager' || cleanId === 'support manager' || cleanId === 'sm') &&
-      (u.role === UserRole.SUPPORT_MANAGER || uEmpId === 'mgr-003' || uEmpId === 'mgr-001' || u.id === 'usr-mgr-support')
-    ) return true;
-
-    if (
-      (cleanId === 'director' || cleanId === 'admin' || cleanId === 'azhaer@philsof.com' || cleanId === 'support@philsof.com' || cleanId === 'admin@philsof.com') &&
-      (u.role === UserRole.DIRECTOR || uEmpId === 'dir-001' || u.id === 'usr-director-philsof')
-    ) return true;
-
-    if (
-      (cleanId === 'coo' || cleanId === 'shareef' || cleanId === 'coo@philsof.com' || cleanId === 'coo@technoevident.com') &&
-      (u.role === UserRole.COO || uEmpId === 'coo-001' || u.id === 'usr-coo-shareef')
-    ) return true;
-
-    return false;
-  });
-
-  if (!matchedUser) {
-    return {
-      success: false,
-      error: {
-        en: 'Account not found. Please verify your Email or Employee ID.',
-        ur: 'اس ای میل یا آئی ڈی کا کوئی اکاؤنٹ موجود نہیں ہے۔'
-      }
-    };
-  }
-
-  if (
-    matchedUser.active === false ||
-    matchedUser.status === UserStatus.INACTIVE ||
-    matchedUser.status === UserStatus.SUSPENDED
-  ) {
-    return {
-      success: false,
-      error: {
-        en: 'This account has been deactivated. Please contact your Director or Administrator.',
-        ur: 'یہ اکاؤنٹ غیر فعال کر دیا گیا ہے۔ برائے مہربانی ڈائریکٹر یا ایڈمن سے رابطہ کریں۔'
-      }
-    };
-  }
-
-  const userEmail = matchedUser.email.toLowerCase();
-  const expectedPinnedPass = PINNED_PASSWORDS[userEmail] || PINNED_PASSWORDS[cleanId] || PINNED_PASSWORDS[cleanIdNormalized];
-  const userPassword = (matchedUser.password || '').trim();
-  const hasExplicitStoredPassword = userPassword.length > 0;
-  const matchesDirect = hasExplicitStoredPassword && (userPassword === cleanPass || userPassword.toLowerCase() === cleanPass.toLowerCase());
-  const matchesPinned = !hasExplicitStoredPassword && Boolean(expectedPinnedPass && (cleanPass === expectedPinnedPass || cleanPass.toLowerCase() === expectedPinnedPass.toLowerCase()));
-  const matchesRolePass = !hasExplicitStoredPassword && (
-    (matchedUser.role === UserRole.SUPPORT_MANAGER && cleanPass === 'manager@22') ||
-    (matchedUser.role === UserRole.OPERATION_MANAGER && cleanPass === 'operation@22') ||
-    (matchedUser.role === UserRole.SUPPORT_EXECUTIVE && (cleanPass === 'umar@22' || cleanPass === 'farman@22' || cleanPass === 'haneef@22' || cleanPass === 'sumayya@22'))
-  );
-
-  if (matchesDirect || matchesPinned || matchesRolePass) {
-    matchedUser.lastLogin = new Date().toISOString();
-    saveStoredUsers(allUsers.map(u => (u.id === matchedUser.id ? matchedUser : u)));
-
-    return {
-      success: true,
-      user: matchedUser
-    };
-  }
-
-  return {
-    success: false,
-    error: {
-      en: 'Incorrect password. Please verify and try again.',
-      ur: 'غلط پاس ورڈ! برائے مہربانی درست پاس ورڈ درج کریں۔'
-    }
-  };
-};
-
-/**
- * Authoritative Cross-Device Server Login with Instant Local-First Acceleration
- * Validates against cached local credentials in <5ms so slow internet never blocks executive login,
- * while asynchronously syncing and auditing with the backend server.
- */
-export const serverLogin = async (
-  identifier: string,
-  pass: string
-): Promise<{ success: boolean; user?: User; error?: { en: string; ur: string } }> => {
-  // 1. Instant Local-First Check (<5ms):
-  // Check against cached user directory & pinned master accounts immediately
-  const localAuth = authenticateUser(identifier, pass);
-  if (localAuth.success && localAuth.user) {
-    // Non-blocking background sync with backend server for auditing & persistent updates
-    fetch('/api/auth/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ identifier, password: pass })
-    })
-      .then(res => res.json())
-      .then(data => {
-        if (data?.success && data?.user) {
-          const local = loadStoredUsers();
-          const exists = local.some(u => u.id === data.user.id || u.employeeId === data.user.employeeId);
-          const updated = exists
-            ? local.map(u => (u.id === data.user.id || u.employeeId === data.user.employeeId ? { ...u, ...data.user } : u))
-            : [...local, data.user];
-          saveStoredUsers(updated);
-        }
-      })
-      .catch(e => console.warn('[userDirectory] Background login sync skipped:', e));
-
-    return { success: true, user: localAuth.user };
-  }
-
-  // 2. Fallback to server fetch if local verification did not match
-  // (e.g. newly created user on another machine or recently updated server password)
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 4000);
+    const timeoutId = setTimeout(() => controller.abort(), 8000);
 
     const res = await fetch('/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ identifier, password: pass }),
+      body: JSON.stringify({ identifier: cleanId, password: cleanPass }),
       signal: controller.signal
     });
     clearTimeout(timeoutId);
 
     const data = await res.json();
     if (res.ok && data.success && data.user) {
-      // Synchronize into local directory
+      const safeUser = stripFrontendUserPassword(data.user);
       const local = loadStoredUsers();
-      const exists = local.some(u => u.id === data.user.id || u.employeeId === data.user.employeeId);
+      const exists = local.some(u => u.id === safeUser.id || u.employeeId === safeUser.employeeId);
       const updated = exists
-        ? local.map(u => (u.id === data.user.id || u.employeeId === data.user.employeeId ? { ...u, ...data.user } : u))
-        : [...local, data.user];
+        ? local.map(u => (u.id === safeUser.id || u.employeeId === safeUser.employeeId ? { ...u, ...safeUser } : u))
+        : [...local, safeUser];
       saveStoredUsers(updated);
-
-      return { success: true, user: data.user };
+      return { success: true, user: safeUser };
     }
 
     if (data && data.error) {
       return { success: false, error: data.error };
     }
   } catch (err) {
-    console.warn('[userDirectory] Server login failed or timed out:', err);
+    console.warn('[userDirectory] Server login request failed:', err);
   }
 
-  // Return the specific error from localAuth (e.g. Account not found or Incorrect password)
-  return localAuth;
+  return {
+    success: false,
+    error: {
+      en: 'Unable to verify credentials with server. Please check connection and try again.',
+      ur: 'سرور سے رابطہ نہیں ہو سکا۔ برائے مہربانی دوبارہ کوشش کریں۔'
+    }
+  };
 };

@@ -93,6 +93,7 @@ export interface ClientUsageBillingEntry {
   setupAmount?: number;
   setupPaid?: number;
   setupRemaining?: number;
+  subscriptionPaid?: number;
   monthsDue?: number;
   subscriptionDue?: number;
   totalOutstanding?: number;
@@ -100,9 +101,12 @@ export interface ClientUsageBillingEntry {
   lastPaymentDate: string;
   nextRenewalDate: string;
   operationsStatus: BillingOperationsStatus;
+  sourceTab?: string;
   trainingStage?: TrainingStage;
+  softwareUsage?: string;
   assignedExecutive?: string;
   recoveryCategory?: RecoveryCategory;
+  overdueNoticeFlag?: string;
   lastContactDate?: string;
   nextFollowUpDate?: string;
   deactivatedStudentsCount?: number;

@@ -39,6 +39,11 @@ export const GOOGLE_APPS_SCRIPT_CLIENT_USAGE_BILLING_URL = sanitizeGasUrl(
   envVars.VITE_GAS_BILLING_URL,
   DEFAULT_GAS_BILLING_URL
 );
+// CRM Mission 500 — Master Control Web App URL (Projects_Pipeline, Closed_Deals_Ledger, MOUs_Registry)
+export const GOOGLE_APPS_SCRIPT_MISSION500_URL = sanitizeGasUrl(
+  envVars.VITE_GAS_MISSION500_URL,
+  ''
+);
 
 export interface AppConfiguration {
   envName: 'development' | 'testing' | 'production';

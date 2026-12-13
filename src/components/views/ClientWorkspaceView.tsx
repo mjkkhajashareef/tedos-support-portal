@@ -10,6 +10,7 @@ import { MaterialCard } from '../common/MaterialCard';
 import { ClientInteractionTimelinePanel } from './clients/ClientInteractionTimelinePanel';
 import { emitSystemToast } from '../common/SystemToastStack';
 import { detectClientBrand, sendInteraktMessage, buildWaMeUrl } from '../../utils/whatsappUtils';
+import { canEditClientConfiguration } from '../../utils/rbac';
 import {
   ArrowLeft,
   Phone,
@@ -20,7 +21,8 @@ import {
   Clock,
   ExternalLink,
   ChevronRight,
-  Database
+  Database,
+  Lock
 } from 'lucide-react';
 
 interface ClientWorkspaceViewProps {
@@ -76,6 +78,11 @@ export const ClientWorkspaceView: React.FC<ClientWorkspaceViewProps> = ({ id }) 
 
   const clientLogs = workLogs.filter(log => log.clientId === client.id || (client.teId && log.teId === client.teId));
   const trainingStage = matchingBilling?.trainingStage || client.trainingStage || 'In Progress';
+  const canEditCoreConfig = canEditClientConfiguration(
+    currentUser?.role,
+    trainingStage,
+    matchingBilling?.softwareUsage || client.softwareUsageSnapshot || client.operationsStatus
+  );
 
   const handleBackToClients = () => {
     setSelectedClientId(null);
@@ -130,9 +137,15 @@ export const ClientWorkspaceView: React.FC<ClientWorkspaceViewProps> = ({ id }) 
           <ArrowLeft size={16} className="rtl:rotate-180" />
           <span>{isUrdu ? 'کلائنٹس کی فہرست پر واپس جائیں' : 'Back to Clients'}</span>
         </button>
-        <div className="flex items-center gap-2 text-[11px] font-mono text-slate-500 dark:text-slate-400">
+        <div className="flex items-center gap-2 text-[11px] font-mono text-slate-500 dark:text-slate-400 flex-wrap">
           <Database size={12} />
           <span>{client.teId || client.id} · Training: {trainingStage}</span>
+          {!canEditCoreConfig && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30 font-semibold">
+              <Lock size={11} />
+              {isUrdu ? 'صرف مطالعہ (ٹریننگ مکمل)' : 'Read-Only (Post-Training Lock)'}
+            </span>
+          )}
         </div>
       </div>
 

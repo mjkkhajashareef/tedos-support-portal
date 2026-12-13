@@ -4,20 +4,22 @@
  */
 
 import React, { useState } from 'react';
-import { BillingOperationsStatus, ClientUsageBillingEntry } from '../../../types';
+import { BillingOperationsStatus, ClientUsageBillingEntry, UserRole } from '../../../types';
 import {
   buildBilingualPaymentReminder,
   calculateRetentionFee,
   computeOutstandingBalance,
   evaluateDueCycleState
 } from '../../../utils/billingPolicy';
+import { canEditClientConfiguration } from '../../../utils/rbac';
 import { buildWaMeUrl, detectClientBrand, sendInteraktMessage } from '../../../utils/whatsappUtils';
 import { emitSystemToast } from '../../common/SystemToastStack';
-import { Edit3, ExternalLink, MessageCircle, Receipt, Trash2 } from 'lucide-react';
+import { Edit3, ExternalLink, Lock, MessageCircle, Receipt, Trash2 } from 'lucide-react';
 
 interface BillingRegistryTableProps {
   records: ClientUsageBillingEntry[];
   isUrdu: boolean;
+  userRole?: UserRole;
   onOpenPayment: (record: ClientUsageBillingEntry) => void;
   onEdit: (record: ClientUsageBillingEntry) => void;
   onDelete: (id: string) => void;
@@ -34,6 +36,7 @@ const LIFECYCLE_ACTIONS: Array<{ status: BillingOperationsStatus; label: string 
 export const BillingRegistryTable: React.FC<BillingRegistryTableProps> = ({
   records,
   isUrdu,
+  userRole,
   onOpenPayment,
   onEdit,
   onDelete,
@@ -107,6 +110,7 @@ export const BillingRegistryTable: React.FC<BillingRegistryTableProps> = ({
                 const outstanding = computeOutstandingBalance(item);
                 const retention = calculateRetentionFee(item.deactivatedStudentsCount, item.deactivatedStudentsSinceDate);
                 const waUrl = buildWaMeUrl(item.clientPhone || item.operatorPhone || '', buildBilingualPaymentReminder(item, isUrdu));
+                const canEditRow = !userRole || canEditClientConfiguration(userRole, item.trainingStage, item.softwareUsage || item.operationsStatus);
 
                 return (
                   <tr key={item.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
@@ -134,8 +138,14 @@ export const BillingRegistryTable: React.FC<BillingRegistryTableProps> = ({
                       <div className="font-medium text-slate-800 dark:text-slate-200">
                         {item.billingModel || 'Plan Based'} · {item.plan}
                       </div>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                        Training: {item.trainingStage || 'Completed'}
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-1.5">
+                        <span>Training: {item.trainingStage || 'Completed'}</span>
+                        {!canEditRow && (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-semibold">
+                            <Lock size={10} />
+                            {isUrdu ? 'صرف مطالعہ' : 'Read-Only'}
+                          </span>
+                        )}
                       </div>
                     </td>
 
@@ -161,7 +171,7 @@ export const BillingRegistryTable: React.FC<BillingRegistryTableProps> = ({
 
                     <td className="py-3 px-4">
                       <span className={`inline-flex px-2 py-0.5 rounded border text-[11px] font-medium ${due.badgeClass}`}>
-                        {isUrdu ? due.labelUr : due.labelEn}
+                        {item.overdueNoticeFlag || (isUrdu ? due.labelUr : due.labelEn)}
                       </span>
                       <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400 mt-1">
                         Renew {item.nextRenewalDate} · Policy 2027-01-01
@@ -176,9 +186,12 @@ export const BillingRegistryTable: React.FC<BillingRegistryTableProps> = ({
                             <button
                               key={act.status}
                               type="button"
-                              disabled={switchingId === `${item.id}-${act.status}`}
+                              disabled={!canEditRow || switchingId === `${item.id}-${act.status}`}
                               onClick={() => handleLifecycle(item, act.status)}
-                              className={`px-2 py-1 text-[10px] font-medium cursor-pointer transition-colors ${
+                              title={!canEditRow ? 'Post-training accounts are locked for Support Executives' : `Switch to ${act.label}`}
+                              className={`px-2 py-1 text-[10px] font-medium transition-colors ${
+                                !canEditRow ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
+                              } ${
                                 isSelected
                                   ? act.status === 'Hold / Suspended'
                                     ? 'bg-amber-600 text-white'
@@ -197,15 +210,17 @@ export const BillingRegistryTable: React.FC<BillingRegistryTableProps> = ({
 
                     <td className="py-3 px-4 text-right">
                       <div className="flex items-center justify-end gap-1">
-                        <button
-                          type="button"
-                          onClick={() => onOpenPayment(item)}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 text-[11px] font-medium cursor-pointer"
-                          title="Receive Payment & Generate Receipt"
-                        >
-                          <Receipt size={12} />
-                          <span>Pay</span>
-                        </button>
+                        {canEditRow && (
+                          <button
+                            type="button"
+                            onClick={() => onOpenPayment(item)}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 text-[11px] font-medium cursor-pointer"
+                            title="Receive Payment & Generate Receipt"
+                          >
+                            <Receipt size={12} />
+                            <span>Pay</span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           disabled={remindingId === item.id}
@@ -224,22 +239,33 @@ export const BillingRegistryTable: React.FC<BillingRegistryTableProps> = ({
                         >
                           <ExternalLink size={12} />
                         </a>
-                        <button
-                          type="button"
-                          onClick={() => onEdit(item)}
-                          className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/10 cursor-pointer"
-                          title="Edit Billing"
-                        >
-                          <Edit3 size={13} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onDelete(item.id)}
-                          className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 cursor-pointer"
-                          title="Delete"
-                        >
-                          <Trash2 size={13} />
-                        </button>
+                        {canEditRow ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => onEdit(item)}
+                              className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/10 cursor-pointer"
+                              title="Edit Billing"
+                            >
+                              <Edit3 size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onDelete(item.id)}
+                              className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 cursor-pointer"
+                              title="Delete"
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </>
+                        ) : (
+                          <span
+                            className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-400"
+                            title={isUrdu ? 'ٹریننگ مکمل — ترمیم مقفل ہے' : 'Training Completed — Read-Only for Support Executive'}
+                          >
+                            <Lock size={13} />
+                          </span>
+                        )}
                       </div>
                     </td>
                   </tr>

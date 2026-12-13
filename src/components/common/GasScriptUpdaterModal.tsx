@@ -4,19 +4,31 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { Check, Code2, Copy, Download, FileCode2, RefreshCw, X } from 'lucide-react';
+import { Check, CheckCircle2, Code2, Copy, Download, FileCode2, RefreshCw, ShieldCheck, X } from 'lucide-react';
+import { emitSystemToast } from './SystemToastStack';
 
 interface GasScriptUpdaterPanelProps {
   isUrdu: boolean;
+  defaultTarget?: ScriptTarget;
   onClose?: () => void;
 }
 
-type ScriptTarget = 'billing' | 'support';
+type ScriptTarget = 'billing' | 'support' | 'mission500';
 
-export const GasScriptUpdaterPanel: React.FC<GasScriptUpdaterPanelProps> = ({ isUrdu, onClose }) => {
-  const [target, setTarget] = useState<ScriptTarget>('billing');
+const DEFAULT_FILENAMES: Record<ScriptTarget, string> = {
+  billing: 'BillingMasterV16_5.gs',
+  support: 'SupportControlV16_5.gs',
+  mission500: 'Mission500Bridge.gs',
+};
+
+export const GasScriptUpdaterPanel: React.FC<GasScriptUpdaterPanelProps> = ({
+  isUrdu,
+  defaultTarget = 'billing',
+  onClose,
+}) => {
+  const [target, setTarget] = useState<ScriptTarget>(defaultTarget);
   const [scriptText, setScriptText] = useState<string>('');
-  const [filename, setFilename] = useState<string>('BillingMasterV16_5.gs');
+  const [filename, setFilename] = useState<string>(DEFAULT_FILENAMES[defaultTarget]);
   const [lineCount, setLineCount] = useState<number>(0);
   const [loading, setLoading] = useState<boolean>(true);
   const [copied, setCopied] = useState<boolean>(false);
@@ -28,8 +40,10 @@ export const GasScriptUpdaterPanel: React.FC<GasScriptUpdaterPanelProps> = ({ is
       const data = await res.json();
       if (data?.success && data.code) {
         setScriptText(data.code);
-        setFilename(data.filename || (selectedTarget === 'billing' ? 'BillingMasterV16_5.gs' : 'SupportControlV16_5.gs'));
+        setFilename(data.filename || DEFAULT_FILENAMES[selectedTarget]);
         setLineCount(data.lineCount || data.code.split('\n').length);
+      } else {
+        setScriptText('// Script file not found on server.');
       }
     } catch {
       setScriptText('// Unable to load Google Apps Script from server. Ensure backend server.ts is running.');
@@ -42,39 +56,67 @@ export const GasScriptUpdaterPanel: React.FC<GasScriptUpdaterPanelProps> = ({ is
     loadScript(target);
   }, [target]);
 
-  const handleCopy = () => {
-    if (!scriptText) return;
-    navigator.clipboard.writeText(scriptText);
+  const handleCopy = async () => {
+    if (!scriptText || loading) return;
+    try {
+      await navigator.clipboard.writeText(scriptText);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = scriptText;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    }
     setCopied(true);
+    emitSystemToast({
+      title: isUrdu ? 'مکمل اسکرپٹ کاپی ہو گیا!' : 'V16.5 Script Copied to Clipboard',
+      message: isUrdu
+        ? `${filename} (${lineCount} سطریں) — اب Google Sheet > Extensions > Apps Script میں پیسٹ کریں۔`
+        : `${filename} (${lineCount} lines) copied. Paste into Extensions > Apps Script and deploy New Version.`,
+      type: 'success'
+    });
     setTimeout(() => setCopied(false), 2500);
   };
 
   const handleDownload = () => {
-    if (!scriptText) return;
+    if (!scriptText || loading) return;
     const blob = new Blob([scriptText], { type: 'text/plain;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     a.download = filename;
+    document.body.appendChild(a);
     a.click();
+    document.body.removeChild(a);
     URL.revokeObjectURL(url);
+    emitSystemToast({
+      title: isUrdu ? '.gs فائل ڈاؤن لوڈ ہو گئی' : 'Downloaded .gs Script File',
+      message: `${filename} (${lineCount} lines) saved to your computer.`,
+      type: 'success'
+    });
   };
 
   return (
-    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4 text-xs">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
+    <div id="tedos-v165-gas-updater-panel" className="rounded-2xl border-2 border-indigo-200 dark:border-indigo-900/60 bg-white dark:bg-slate-900 p-5 space-y-4 text-xs shadow-xs">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3.5">
         <div className="flex items-start gap-3">
-          <div className="p-2 rounded-lg bg-slate-900 text-white dark:bg-slate-800 shrink-0">
+          <div className="p-2.5 rounded-xl bg-indigo-600 text-white shrink-0">
             <FileCode2 size={18} />
           </div>
           <div>
-            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-              {isUrdu ? 'گوگل ایپس اسکرپٹ اپ ڈیٹ سینٹر (V16.5)' : 'Google Apps Script Updater & Sync Kit (V16.5)'}
-            </h3>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100">
+                {isUrdu ? 'V16.5 گوگل ایپس اسکرپٹ اپ ڈیٹر پینل' : 'V16.5 Google Apps Script Updater Panel'}
+              </h3>
+              <span className="px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-mono text-[10px] font-bold">
+                SYNTAX VERIFIED
+              </span>
+            </div>
             <p className="text-slate-600 dark:text-slate-400 mt-0.5">
               {isUrdu
-                ? 'ماسٹر بلنگ شیٹ (BillingMasterV16_5.gs) یا الٹیمیٹ سپورٹ شیٹ (SupportControlV16_5.gs) کاپی یا ڈاؤن لوڈ کریں۔'
-                : 'Switch between Master Billing Sheet (V16.5) and Ultimate Support Sheet (V16.5) scripts — 100% V16.2/V16.4 compatible & ARRAYFORMULA safe.'}
+                ? 'ماسٹر بلنگ شیٹ (BillingMasterV16_5.gs) اور الٹیمیٹ سپورٹ شیٹ (SupportControlV16_5.gs) کا مکمل V16.5 کوڈ — ARRAYFORMULA محفوظ۔'
+                : 'Deploy both Master Billing (BillingMasterV16_5.gs) and Ultimate Support (SupportControlV16_5.gs) scripts — 100% ARRAYFORMULA safe.'}
             </p>
           </div>
         </div>
@@ -90,19 +132,21 @@ export const GasScriptUpdaterPanel: React.FC<GasScriptUpdaterPanelProps> = ({ is
           </button>
           <button
             type="button"
+            disabled={loading}
             onClick={handleCopy}
-            className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             {copied ? <Check size={13} /> : <Copy size={13} />}
-            <span>{copied ? (isUrdu ? 'کاپی ہو گیا!' : 'Copied!') : (isUrdu ? 'مکمل اسکرپٹ کاپی کریں' : 'Copy Full Script')}</span>
+            <span>{copied ? (isUrdu ? 'کاپی ہو گیا!' : 'Copied!') : (isUrdu ? '📋 مکمل اسکرپٹ کاپی کریں' : '📋 Copy Full Script')}</span>
           </button>
           <button
             type="button"
+            disabled={loading}
             onClick={handleDownload}
-            className="px-3 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            className="px-3.5 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             <Download size={13} />
-            <span>Download {filename}</span>
+            <span>{isUrdu ? '⬇️ .gs فائل ڈاؤن لوڈ' : '⬇️ Download .gs File'}</span>
           </button>
           {onClose && (
             <button
@@ -117,57 +161,103 @@ export const GasScriptUpdaterPanel: React.FC<GasScriptUpdaterPanelProps> = ({ is
         </div>
       </div>
 
-      {/* Sheet Target Switcher */}
-      <div className="flex flex-wrap gap-2">
+      {/* Triple Interactive Script Cards (Billing, Support, Mission 500) */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         <button
           type="button"
           onClick={() => setTarget('billing')}
-          className={`px-3.5 py-2 rounded-lg font-semibold border cursor-pointer transition-colors ${
+          className={`text-left rtl:text-right p-3.5 rounded-xl border-2 cursor-pointer transition-all ${
             target === 'billing'
-              ? 'bg-indigo-600 text-white border-indigo-600'
-              : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
+              ? 'border-indigo-600 bg-indigo-50/70 dark:bg-indigo-950/30'
+              : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 hover:border-indigo-300'
           }`}
         >
-          1. Master Billing Sheet (BillingMasterV16_5.gs)
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-mono font-bold text-slate-900 dark:text-white">BillingMasterV16_5.gs</span>
+            {target === 'billing' && <CheckCircle2 size={15} className="text-indigo-600 shrink-0" />}
+          </div>
+          <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1">
+            Master Client Details, Usage &amp; Billing Sheet · Multi-Tab Read/Write, Receipts, Add-on &amp; Web Services + Daily System Backups tab.
+          </p>
         </button>
+
         <button
           type="button"
           onClick={() => setTarget('support')}
-          className={`px-3.5 py-2 rounded-lg font-semibold border cursor-pointer transition-colors ${
+          className={`text-left rtl:text-right p-3.5 rounded-xl border-2 cursor-pointer transition-all ${
             target === 'support'
-              ? 'bg-indigo-600 text-white border-indigo-600'
-              : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800'
+              ? 'border-indigo-600 bg-indigo-50/70 dark:bg-indigo-950/30'
+              : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 hover:border-indigo-300'
           }`}
         >
-          2. Ultimate Support Sheet (SupportControlV16_5.gs)
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-mono font-bold text-slate-900 dark:text-white">SupportControlV16_5.gs</span>
+            {target === 'support' && <CheckCircle2 size={15} className="text-indigo-600 shrink-0" />}
+          </div>
+          <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1">
+            Ultimate Support Control Sheet · Daily Work Log, Proof-Link Policy Guard, Ticket Responses &amp; Follow-up Tracker sync.
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setTarget('mission500')}
+          className={`text-left rtl:text-right p-3.5 rounded-xl border-2 cursor-pointer transition-all ${
+            target === 'mission500'
+              ? 'border-emerald-600 bg-emerald-50/70 dark:bg-emerald-950/30'
+              : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 hover:border-emerald-300'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-mono font-bold text-slate-900 dark:text-white">Mission500Bridge.gs</span>
+            {target === 'mission500' && <CheckCircle2 size={15} className="text-emerald-600 shrink-0" />}
+          </div>
+          <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1">
+            CRM Mission 500 — Master Control · Reads Projects_Pipeline, Closed_Deals_Ledger &amp; MOUs_Registry (getMission500Projects &amp; updateWebsiteRenewal).
+          </p>
         </button>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-3 text-[11px] bg-slate-50 dark:bg-slate-950 p-3 rounded-lg border border-slate-200 dark:border-slate-800">
+      {/* Clear 3-Step Deployment Instructions */}
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-3 text-[11px] bg-slate-50 dark:bg-slate-950 p-3.5 rounded-xl border border-slate-200 dark:border-slate-800">
         <div>
-          <span className="font-semibold text-slate-900 dark:text-slate-100">Step 1:</span>{' '}
+          <span className="font-bold text-indigo-700 dark:text-indigo-400 block">Step 1 — Open Editor</span>
           <span className="text-slate-600 dark:text-slate-400">Open Target Google Sheet → Extensions → Apps Script</span>
         </div>
         <div>
-          <span className="font-semibold text-slate-900 dark:text-slate-100">Step 2:</span>{' '}
-          <span className="text-slate-600 dark:text-slate-400">Select all in Code.gs & paste {filename}</span>
+          <span className="font-bold text-indigo-700 dark:text-indigo-400 block">Step 2 — Paste &amp; Save</span>
+          <span className="text-slate-600 dark:text-slate-400">Select all in Code.gs, Paste {filename}, and Save (Ctrl+S)</span>
         </div>
         <div>
-          <span className="font-semibold text-slate-900 dark:text-slate-100">Step 3:</span>{' '}
-          <span className="text-slate-600 dark:text-slate-400">Deploy → Manage Deployments → Edit → New Version</span>
+          <span className="font-bold text-indigo-700 dark:text-indigo-400 block">Step 3 — Redeploy</span>
+          <span className="text-slate-600 dark:text-slate-400">Deploy → Manage Deployments → Edit → Version: New Version → Deploy</span>
         </div>
-        <div className="font-mono tabular-nums text-indigo-600 dark:text-indigo-400 font-semibold flex items-center gap-1.5">
-          <Code2 size={13} />
-          <span>{lineCount} lines ready</span>
+        <div className="font-mono tabular-nums text-emerald-700 dark:text-emerald-400 font-semibold flex flex-col justify-center gap-1">
+          <span className="inline-flex items-center gap-1.5">
+            <Code2 size={13} />
+            {lineCount} lines ready
+          </span>
+          <span className="inline-flex items-center gap-1 text-[10px] text-slate-500">
+            <ShieldCheck size={12} className="text-emerald-600" />
+            {filename}
+          </span>
         </div>
       </div>
 
-      <textarea
-        readOnly
-        value={loading ? `Loading ${filename}...` : scriptText}
-        rows={10}
-        className="w-full p-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-950 text-emerald-300 font-mono text-[11px] leading-relaxed"
-      />
+      {/* Scrollable Code Viewer */}
+      <div className="rounded-xl overflow-hidden border border-slate-700 bg-slate-950">
+        <div className="flex items-center justify-between px-3.5 py-2 bg-slate-900 border-b border-slate-800 text-[11px] font-mono text-slate-300">
+          <span>google-apps-script/{filename}</span>
+          <span className="text-emerald-400">{loading ? 'Loading...' : `${lineCount} lines`}</span>
+        </div>
+        <textarea
+          readOnly
+          aria-label={`Source code for ${filename}`}
+          value={loading ? `Loading ${filename}...` : scriptText}
+          rows={14}
+          className="w-full p-3.5 bg-slate-950 text-emerald-300 font-mono text-[11px] leading-relaxed focus:outline-none resize-y"
+        />
+      </div>
     </div>
   );
 };

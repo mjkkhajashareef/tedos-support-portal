@@ -239,6 +239,19 @@ export function registerOverServiceRoutes(app: express.Application, deps: OverSe
         });
       }
 
+      if (target === "mission500") {
+        const m500ScriptPath = path.join(gasDir, "Mission500Bridge.gs");
+        const m500Code = fs.existsSync(m500ScriptPath) ? fs.readFileSync(m500ScriptPath, "utf8") : "";
+        return res.json({
+          success: true,
+          target: "mission500",
+          filename: "Mission500Bridge.gs",
+          updatedAt: new Date().toISOString().slice(0, 10),
+          lineCount: m500Code.split("\n").length,
+          code: m500Code,
+        });
+      }
+
       const billingV165 = path.join(gasDir, "BillingMasterV16_5.gs");
       const billingCode = fs.existsSync(billingV165) ? fs.readFileSync(billingV165, "utf8") : "";
       return res.json({

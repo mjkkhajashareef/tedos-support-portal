@@ -859,6 +859,7 @@ function serializeMasterTabRows_(ss, tabName) {
   const setupRemCol = findHeaderCol_(map, ["Setup remaining"]);
   const setupAmtCol = findHeaderCol_(map, ["Setup Fee", "Setup Amount"]);
   const setupPaidCol = findHeaderCol_(map, ["Setup Paid"]);
+  const subPaidCol = findHeaderCol_(map, ["Subscription Paid", "Monthly Paid", "Paid Amount", "Total Paid", "Amount Paid", "Received Amount"]);
 
   const items = [];
   for (let i = 0; i < rawRows.length; i++) {
@@ -882,6 +883,7 @@ function serializeMasterTabRows_(ss, tabName) {
       setupAmount: setupAmtCol > 0 ? Number(r[setupAmtCol - 1]) || 0 : 0,
       setupPaid: setupPaidCol > 0 ? Number(r[setupPaidCol - 1]) || 0 : 0,
       setupRemaining: isPS ? 0 : Number(r[setupRemCol > 0 ? setupRemCol - 1 : 13]) || 0,
+      subscriptionPaid: subPaidCol > 0 ? Number(r[subPaidCol - 1]) || 0 : 0,
       budgetMonthly: isPS ? Number(r[12]) || 0 : 0,
       budgetYearly: isPS ? Number(r[13]) || 0 : 0,
       monthsDue: Number(r[isPS ? 15 : 16]) || 0,
@@ -1019,6 +1021,9 @@ function doPost(e) {
     }
     if (action === "saveAddOnService" || action === "syncOverService" || action === "updateAddonSummaryColumn") {
       return jsonResponseV165_(handleApiSaveAddOnService_(ss, payload));
+    }
+    if (action === "saveSystemBackup") {
+      return jsonResponseV165_(handleApiSaveSystemBackup_(ss, payload));
     }
 
     return jsonResponseV165_({ success: false, error: "Unknown POST action: " + action });
@@ -1284,5 +1289,54 @@ function handleApiSaveAddOnService_(ss, p) {
     addonSheetTab: addonTabName,
     mainSummaryUpdated: mainUpdated,
     summaryBadge
+  };
+}
+
+function handleApiSaveSystemBackup_(ss, p) {
+  const TAB_NAME = "System Backups";
+  let sheet = ss.getSheetByName(TAB_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(TAB_NAME);
+    sheet.getRange(1, 1, 1, 8).setValues([[
+      "Backup Timestamp (IST)",
+      "Backup File",
+      "Triggered By",
+      "Users (Sanitized)",
+      "Billing Records",
+      "Receipts Count",
+      "WorkLogs + Tickets",
+      "Snapshot JSON (Sanitized)"
+    ]]);
+    sheet.getRange(1, 1, 1, 8).setFontWeight("bold").setBackground("#0f172a").setFontColor("#ffffff");
+    sheet.setFrozenRows(1);
+  }
+
+  const counts = p.counts || {};
+  const timestamp = String(p.timestampIst || Utilities.formatDate(new Date(), "Asia/Kolkata", "yyyy-MM-dd HH:mm:ss"));
+  const rawJson = typeof p.snapshotJson === "string" ? p.snapshotJson : JSON.stringify(p.snapshot || {});
+  const safeCellJson = rawJson.length > 48000 ? rawJson.slice(0, 48000) + "...[TRUNCATED]" : rawJson;
+
+  sheet.appendRow([
+    timestamp,
+    String(p.filename || "tedos-backup.json"),
+    String(p.triggeredBy || "Daily 10:00 AM IST Scheduler"),
+    Number(counts.users || 0),
+    Number(counts.billingRecords || 0),
+    Number(counts.receipts || 0),
+    Number(counts.worklogs || 0) + Number(counts.tickets || 0),
+    safeCellJson
+  ]);
+
+  const lastRow = sheet.getLastRow();
+  if (lastRow > 61) {
+    sheet.deleteRows(2, lastRow - 61);
+  }
+
+  return {
+    success: true,
+    action: "saveSystemBackup",
+    tabName: TAB_NAME,
+    savedAt: timestamp,
+    storedSnapshots: Math.max(1, sheet.getLastRow() - 1)
   };
 }

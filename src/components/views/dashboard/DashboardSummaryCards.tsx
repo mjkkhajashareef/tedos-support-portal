@@ -3,9 +3,15 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
-import { ModuleId } from '../../../types';
+import React, { useMemo } from 'react';
+import {
+  ClientUsageBillingEntry,
+  ModuleId,
+  PaymentReceiptRecord,
+  SupportClient
+} from '../../../types';
 import { QuickLinksGrid } from '../../common/QuickLinksGrid';
+import { computeTotalCollectedRevenue, summarizeInstitutionLifecycle } from '../../../utils/dashboardMetrics';
 import {
   ClipboardPen,
   Calendar,
@@ -14,10 +20,16 @@ import {
   AlertOctagon,
   GraduationCap,
   ListTodo,
+  Building2,
+  Wallet
 } from 'lucide-react';
 
 interface DashboardSummaryCardsProps {
   isUrdu: boolean;
+  isSupportExecutive?: boolean;
+  clients?: SupportClient[];
+  billingRecords?: ClientUsageBillingEntry[];
+  payments?: PaymentReceiptRecord[];
   assignedClientsCount: number;
   todaysFollowupsCount: number;
   overdueFollowupsCount: number;
@@ -30,6 +42,10 @@ interface DashboardSummaryCardsProps {
 
 export const DashboardSummaryCards: React.FC<DashboardSummaryCardsProps> = ({
   isUrdu,
+  isSupportExecutive = false,
+  clients = [],
+  billingRecords = [],
+  payments = [],
   assignedClientsCount,
   todaysFollowupsCount,
   overdueFollowupsCount,
@@ -39,8 +55,76 @@ export const DashboardSummaryCards: React.FC<DashboardSummaryCardsProps> = ({
   onNavigateModule,
   onOpenTeamSummary,
 }) => {
+  const lifecycle = useMemo(
+    () => summarizeInstitutionLifecycle(clients, isSupportExecutive ? [] : billingRecords),
+    [clients, billingRecords, isSupportExecutive]
+  );
+
+  const revenue = useMemo(
+    () => computeTotalCollectedRevenue(billingRecords, payments),
+    [billingRecords, payments]
+  );
+
   return (
     <>
+      {/* MULTI-TAB LIFECYCLE & REVENUE RECONCILIATION STRIP (Leadership / Full Roster) */}
+      {!isSupportExecutive && lifecycle.totalSynced > 0 && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <button
+            type="button"
+            onClick={() => onNavigateModule(ModuleId.CLIENT_USAGE_BILLING)}
+            className="p-3.5 rounded-2xl bg-md-surface-container-low border border-md-outline/10 hover:border-indigo-400/50 transition flex items-center justify-between gap-2 flex-wrap text-left rtl:text-right cursor-pointer"
+          >
+            <div className="flex items-center gap-2">
+              <div className="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-600"><Building2 size={15} /></div>
+              <div>
+                <span className="text-[10px] font-mono uppercase font-bold text-md-outline block">
+                  {isUrdu ? 'تمام شیٹ ٹیبز لائف سائیکل' : 'Reconciled Lifecycle Totals'}
+                </span>
+                <span className="text-xs font-mono font-bold text-indigo-600 dark:text-indigo-400">
+                  {lifecycle.totalSynced} {isUrdu ? 'کل سنک' : 'Synced'} (0 unaccounted)
+                </span>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 font-mono text-xs tabular-nums">
+              <span className="px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-bold">
+                {lifecycle.active} Active
+              </span>
+              <span className="px-2 py-0.5 rounded-md bg-blue-500/10 text-blue-700 dark:text-blue-300 font-bold">
+                {lifecycle.trial} Trial
+              </span>
+              <span className="px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-700 dark:text-amber-300 font-bold">
+                {lifecycle.hold} Hold
+              </span>
+              <span className="px-2 py-0.5 rounded-md bg-rose-500/10 text-rose-700 dark:text-rose-300 font-bold">
+                {lifecycle.deactivated} Deact
+              </span>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigateModule(ModuleId.CLIENT_USAGE_BILLING)}
+            className="p-3.5 rounded-2xl bg-md-surface-container-low border border-md-outline/10 hover:border-emerald-400/50 transition flex items-center justify-between gap-2 text-left rtl:text-right cursor-pointer"
+          >
+            <div className="flex items-center gap-2">
+              <div className="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-600"><Wallet size={15} /></div>
+              <div>
+                <span className="text-[10px] font-mono uppercase font-bold text-md-outline block">
+                  {isUrdu ? 'کل وصولی (شیٹ + ٹیڈوس رسیدیں)' : 'Total Collected (Sheet + TEDOS)'}
+                </span>
+                <span className="text-[10px] font-mono text-md-on-surface-variant">
+                  Sheet Paid: ₹{revenue.sheetHistoricalCollected.toLocaleString('en-IN')} · {revenue.receiptCount} Receipts
+                </span>
+              </div>
+            </div>
+            <span className="text-lg font-black font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
+              ₹{revenue.totalCollected.toLocaleString('en-IN')}
+            </span>
+          </button>
+        </div>
+      )}
+
       {/* SECTION 2. TODAY'S SUMMARY */}
       <div id="dashboard-todays-summary" className="space-y-3">
         <div className="flex items-center justify-between flex-wrap gap-2">

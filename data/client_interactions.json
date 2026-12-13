@@ -1,0 +1,17 @@
+[
+  {
+    "id": "int-life-1797152011591",
+    "clientId": "TE-LOCK-1",
+    "teId": "TE-LOCK-1",
+    "clientName": "Locked Inst",
+    "timestamp": "2026-12-13T08:53:31.591Z",
+    "date": "2026-12-13",
+    "time": "08:53",
+    "executiveName": "Leadership",
+    "executiveRole": "Management",
+    "workType": "Lifecycle Update",
+    "outcomeStatus": "Hold / Suspended",
+    "detailedSummary": "Lifecycle switched to Hold / Suspended.",
+    "channel": "Support Portal"
+  }
+]

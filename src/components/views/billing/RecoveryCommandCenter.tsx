@@ -200,6 +200,11 @@ export const RecoveryCommandCenter: React.FC<RecoveryCommandCenterProps> = ({
                         <span className={`inline-flex px-2 py-0.5 rounded border text-[11px] font-medium ${due.badgeClass}`}>
                           {isUrdu ? due.labelUr : due.labelEn}
                         </span>
+                        {record.overdueNoticeFlag && (
+                          <div className="text-[10px] font-bold text-rose-600 dark:text-rose-400 mt-1">
+                            {record.overdueNoticeFlag}
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 px-4 font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100">
                         ₹{outstanding.toLocaleString()}

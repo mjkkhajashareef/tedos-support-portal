@@ -21,6 +21,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ id }) => {
   const {
     currentUser,
     clients,
+    billingRecords,
+    payments,
     followUps,
     workLogs,
     users,
@@ -174,6 +176,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ id }) => {
 
       <DashboardSummaryCards
         isUrdu={isUrdu}
+        isSupportExecutive={isSupportExecutive}
+        clients={myClients}
+        billingRecords={billingRecords}
+        payments={payments}
         assignedClientsCount={assignedClientsCount}
         todaysFollowupsCount={todaysFollowupsCount}
         overdueFollowupsCount={overdueFollowupsCount}

@@ -1,0 +1,33 @@
+{
+  "lastBackupAt": "2026-12-13T08:54:29.324Z",
+  "lastBackupIst": "2026-12-13 14:24:26 IST",
+  "lastBackupDateIst": "2026-12-13",
+  "filename": "tedos-backup-2026-12-13_14-24-26.json",
+  "triggeredBy": "FinalVerification",
+  "cloudSynced": false,
+  "cloudMessage": "Unknown POST action: saveSystemBackup",
+  "counts": {
+    "users": 8,
+    "clientUrls": 685,
+    "billingRecords": 194,
+    "receipts": 0,
+    "interactions": 1,
+    "worklogs": 0,
+    "tickets": 1,
+    "addonServices": 0,
+    "mission500Projects": 0
+  },
+  "retainedFilesCount": 2,
+  "recentBackups": [
+    {
+      "filename": "tedos-backup-2026-12-13_14-24-26.json",
+      "sizeKb": 536.3,
+      "modifiedAt": "2026-12-13T08:54:26.837Z"
+    },
+    {
+      "filename": "tedos-backup-2026-12-13_01-11-33.json",
+      "sizeKb": 535.7,
+      "modifiedAt": "2026-12-13T08:52:37.671Z"
+    }
+  ]
+}

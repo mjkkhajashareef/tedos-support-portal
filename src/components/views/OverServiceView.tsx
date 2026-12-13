@@ -4,7 +4,7 @@
  */
 
 import React, { useMemo, useState } from 'react';
-import { CheckCircle2, Code2, Download, Plus, Rocket } from 'lucide-react';
+import { CheckCircle2, Code2, Download, Globe, Plus, Rocket } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { OverServiceEntry, UserRole } from '../../types';
 import type { OverServiceWorkflowStage } from '../../types/operations';
@@ -26,6 +26,7 @@ import { OverServiceGatewayCards } from './overService/OverServiceGatewayCards';
 import { OverServiceWebsiteCard } from './overService/OverServiceWebsiteCard';
 import { OverServiceAddonSoftwareSection } from './overService/OverServiceAddonSoftwareSection';
 import { OverServiceRegistryTable } from './overService/OverServiceRegistryTable';
+import { Mission500WebsitesPanel } from './overService/Mission500WebsitesPanel';
 import { GasScriptUpdaterPanel } from '../common/GasScriptUpdaterModal';
 
 export const OverServiceView: React.FC<{ id?: string }> = ({ id }) => {
@@ -46,6 +47,7 @@ export const OverServiceView: React.FC<{ id?: string }> = ({ id }) => {
   const [customAddonSoftwareName, setCustomAddonSoftwareName] = useState('');
   const [remarks, setRemarks] = useState('');
   const [showGasUpdater, setShowGasUpdater] = useState(false);
+  const [hubTab, setHubTab] = useState<'addons' | 'mission500'>('mission500');
   const [lastWaFallback, setLastWaFallback] = useState<{ label: string; url: string } | null>(null);
 
   const supportTeamNames = useMemo(() => {
@@ -245,26 +247,62 @@ export const OverServiceView: React.FC<{ id?: string }> = ({ id }) => {
         </div>
       </div>
 
-      {showGasUpdater && <GasScriptUpdaterPanel isUrdu={isUrdu} onClose={() => setShowGasUpdater(false)} />}
+      {showGasUpdater && <GasScriptUpdaterPanel isUrdu={isUrdu} defaultTarget={hubTab === 'mission500' ? 'mission500' : 'billing'} onClose={() => setShowGasUpdater(false)} />}
 
-      {lastWaFallback && (
-        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="font-semibold text-emerald-900 dark:text-emerald-200 flex items-center gap-2">
-            <CheckCircle2 size={15} />
-            WhatsApp draft copied for {lastWaFallback.label}.
-          </span>
-          <a
-            href={lastWaFallback.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
-          >
-            Open WhatsApp Chat
-          </a>
-        </div>
-      )}
+      {/* Hub Sub-Navigation: Mission 500 Websites & Renewals vs Add-On Services */}
+      <div className="flex flex-wrap items-center gap-2 bg-white dark:bg-slate-900 p-2 rounded-xl border border-slate-200 dark:border-slate-800">
+        <button
+          type="button"
+          onClick={() => setHubTab('mission500')}
+          className={`px-4 py-2 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+            hubTab === 'mission500'
+              ? 'bg-emerald-600 text-white'
+              : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+          }`}
+        >
+          <Globe size={14} />
+          <span>{isUrdu ? 'مشن 500 ویب سائٹس اور تجدید (Master Control)' : 'Mission 500 Websites & Renewals'}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setHubTab('addons')}
+          className={`px-4 py-2 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+            hubTab === 'addons'
+              ? 'bg-indigo-600 text-white'
+              : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+          }`}
+        >
+          <Rocket size={14} />
+          <span>{isUrdu ? 'ایڈ آن سروسز (DLT · PG · WhatsApp · Software)' : 'Add-On Services & Custom Web Hub'}</span>
+        </button>
+      </div>
 
-      <form onSubmit={handleSubmit} className="space-y-5">
+      {hubTab === 'mission500' ? (
+        <Mission500WebsitesPanel
+          isUrdu={isUrdu}
+          currentUserName={currentUser?.name || 'Support Executive'}
+          onOpenBridgeScript={() => setShowGasUpdater(true)}
+        />
+      ) : (
+        <>
+          {lastWaFallback && (
+            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-emerald-900 dark:text-emerald-200 flex items-center gap-2">
+                <CheckCircle2 size={15} />
+                WhatsApp draft copied for {lastWaFallback.label}.
+              </span>
+              <a
+                href={lastWaFallback.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+              >
+                Open WhatsApp Chat
+              </a>
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-5">
         {/* Workflow Stage & Client Selection */}
         <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
@@ -383,14 +421,16 @@ export const OverServiceView: React.FC<{ id?: string }> = ({ id }) => {
         </section>
       </form>
 
-      <OverServiceRegistryTable
-        isUrdu={isUrdu}
-        entries={overServices}
-        supportTeamNames={supportTeamNames}
-        onLoadEntryForEdit={loadEntryForEdit}
-        onUpdateStage={(entryId, stage) => updateOverService(entryId, { workflowStage: stage })}
-        onSendRenewalReminder={entry => dispatchWhatsApp('renewal_reminder', entry)}
-      />
+          <OverServiceRegistryTable
+            isUrdu={isUrdu}
+            entries={overServices}
+            supportTeamNames={supportTeamNames}
+            onLoadEntryForEdit={loadEntryForEdit}
+            onUpdateStage={(entryId, stage) => updateOverService(entryId, { workflowStage: stage })}
+            onSendRenewalReminder={entry => dispatchWhatsApp('renewal_reminder', entry)}
+          />
+        </>
+      )}
     </div>
   );
 };

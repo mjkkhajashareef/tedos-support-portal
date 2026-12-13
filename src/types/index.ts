@@ -7,3 +7,4 @@ export * from './core';
 export * from './tickets';
 export * from './knowledge';
 export * from './operations';
+export * from './mission500';
